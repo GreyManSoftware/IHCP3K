@@ -58,7 +58,7 @@ The skill also supports the lower-level modes below. Each must offer usage assis
 | Mode | Purpose / required information |
 | --- | --- |
 | `register` | Register one harness, with its native discovery adapter, profile and permitted peer harnesses. No individual chat enrolment. |
-| `discover` | List permitted sessions or their advertised models. |
+| `discover` | List permitted native sessions or advertised models. Claude lists loaded sessions only. |
 | `resolve` | Resolve a named target or request a Claude Desktop wake through one existing desktop session. |
 | `remote_prompt` | Ask an existing chat or run one-off work in a registered harness. |
 | `status` | Inspect a request ID, or inbox counts with `status inbox` (the skill supplies the current source ID). |

@@ -25,7 +25,8 @@ test('one harness MCP configuration serves separate sessions; revocation applies
  assert.equal(remote.reply_to,sessionAddress('alpha','alpha-1'));
  assert.equal((await call(a,'session.worker_wait',{session_id:'alpha-1',id:remote.id,timeout_ms:1000})).state,'completed');
  for(const change of [{allow_new_session:false},{permissions:'workspace-write'}])assert.equal((await a.callTool({name:'session.remote_prompt',arguments:{session_id:'alpha-1',harness:'beta',prompt:'no',allow_new_session:true,idempotency_key:'denied',...change}})).isError,true);
- const names=(await a.listTools()).tools.map(x=>x.name);assert.ok(names.includes('harness.discover'));assert.ok(names.includes('session.request'));assert.ok(!names.includes('harness.register'));assert.ok(!names.includes('harness.configure'));assert.ok(!names.includes('harness.configuration'));assert.ok(!names.includes('mail.claim'));
+ const {tools}=await a.listTools();const names=tools.map(x=>x.name);assert.ok(names.includes('harness.discover'));assert.ok(names.includes('session.request'));assert.ok(!names.includes('harness.register'));assert.ok(!names.includes('harness.configure'));assert.ok(!names.includes('harness.configuration'));assert.ok(!names.includes('mail.claim'));
+ assert.match(tools.find(x=>x.name==='harness.discover').description,/Claude lists loaded sessions only.*resolve.*host PTY/);
  assert.equal((await call(a,'harness.discover')).harnesses.length,2);
  const health=await call(a,'harness.health');assert.equal(health.version,a.getServerVersion().version);assert.equal(health.schema_version,6);assert.equal(health.instance_id,store.instanceId);
  const operator={id:'admin',permissions:['registry']},adminServer=createToolServer(store,store.directory,operator);

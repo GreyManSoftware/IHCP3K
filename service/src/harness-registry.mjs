@@ -147,7 +147,10 @@ export class HarnessRegistry{
     if(type==='codex')observations.push({harness:r.id,type,profile:this.catalogue.profile(current),model_catalogue:this.catalogue.status(current)});
     continue;
    }
-   observations.push({harness:r.id,type,profile:this.catalogue.profile(current),...(type==='codex'?{model_catalogue:this.catalogue.status(current)}:{}),last_scan:current.last_scan?new Date(current.last_scan).toISOString():null,error:current.last_error,stale:!!current.last_error||current.last_scan===null||this.store.now()-current.last_scan>30000,
+   const listing=type==='claude'?{
+    session_listing:{scope:'loaded_only',missing_named_chat:'Use the IHCP3K resolve command in a host PTY for an authorized send to an existing Claude Desktop chat. Resolution can open a suspended chat.'}
+   }:{model_catalogue:this.catalogue.status(current)};
+   observations.push({harness:r.id,type,profile:this.catalogue.profile(current),...listing,last_scan:current.last_scan?new Date(current.last_scan).toISOString():null,error:current.last_error,stale:!!current.last_error||current.last_scan===null||this.store.now()-current.last_scan>30000,
     sessions:this.db.prepare('SELECT s.endpoint,s.native_id,s.label,s.cwd,s.state FROM harness_sessions s JOIN endpoints e ON e.id=s.endpoint WHERE s.harness=? AND e.active=1 ORDER BY s.label,s.endpoint').all(r.id)});
   }
   return {harnesses:observations};

@@ -99,6 +99,22 @@ test('one harness grant discovers existing and later sessions; stable IDs surviv
  assert.throws(()=>register('alpha',['beta'],'z'.repeat(43)),/HARNESS_ALREADY_REGISTERED/);
  assert.throws(()=>r.register(admin,{harness:'collision',credential:'a'.repeat(43),discovery:{type:'codex',executable:'/native/codex',cwd:'/alpha'},profile,peers:[]}),/CREDENTIAL_ALREADY_USED/);
 });
+test('Claude session discovery describes loaded-only coverage on empty and populated scans',async t=>{
+ const {r,a,inventory}=fixture(t);
+ r.register(admin,{harness:'claude',credential:'c'.repeat(43),discovery:{type:'claude',executable:'/native/claude',cwd:'/claude'},profile,
+  notification:{enabled:true,type:'claude-message',verified:true,model:'test'}});
+ for(const sessions of [[],[row('c1')]]){
+  inventory.claude=sessions;
+  const {harnesses}=await r.discover(a,{force:true,models:false});
+  const claude=harnesses.find(h=>h.harness==='claude');
+  assert.equal(claude.stale,false);assert.equal(claude.error,null);
+  assert.deepEqual(claude.sessions.map(s=>s.native_id),sessions.map(s=>s.native_id));
+  assert.equal(claude.session_listing.scope,'loaded_only');
+  assert.match(claude.session_listing.missing_named_chat,/authorized send.*existing Claude Desktop chat/);
+  assert.match(claude.session_listing.missing_named_chat,/resolve.*host PTY/);
+  assert.equal(harnesses.find(h=>h.harness==='alpha').session_listing,undefined);
+ }
+});
 test('two sessions share one harness connection without sharing reply inboxes or claims',async t=>{
  const {r,a,b}=fixture(t);await r.discover(a);
  const first=await r.invoke(a,'request',{session_id:'a1',recipient:sessionAddress('beta','b1'),body:'one',idempotency_key:'same-key'});

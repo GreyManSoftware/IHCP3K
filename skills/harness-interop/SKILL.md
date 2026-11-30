@@ -5,7 +5,7 @@ description: Set up, update, register, unregister or inspect IHCP3K; discover co
 
 # Harness interop
 
-Use IHCP3K **1.5.5**, local MCP tools and the shared private SQLite runtime chosen by the user. A harness is an agent application/account installation. Register the harness once; do not enrol each session. Read [agent setup](../../AGENT_SETUP.md) before installation and [usage](../../docs/usage.md) for invocation examples.
+Use IHCP3K **1.5.6**, local MCP tools and the shared private SQLite runtime chosen by the user. A harness is an agent application/account installation. Register the harness once; do not enrol each session. Read [agent setup](../../AGENT_SETUP.md) before installation and [usage](../../docs/usage.md) for invocation examples.
 
 ## Choose the communication route
 
@@ -42,6 +42,8 @@ Use the operator's one-time setup authority to register the harness, omitting `p
 Record installed versions, account/host scope, model and usage evidence/date, native discovery executable and working folder. Codex discovery uses read-only paginated `thread/list`; Claude uses `agents --json`. Only sessions exposed by those native interfaces are discoverable. Unknown/Copilot discovery is currently unsupported: explain the missing adapter rather than claiming setup succeeded. Never start/resume chats or read transcripts merely to discover sessions.
 
 Successful scans automatically add stable session addresses and disable missing ones. Failed/partial scans preserve the old inventory with stale/error flags and do not authorize new work. Known active sources retain own-inbox and existing correlated-reply access with an explicit discovery warning; successful removal or revocation still denies access. Successful snapshots cache for 15 seconds; `/refresh` forces a new native listing. There is no model-based polling or hidden permanent discovery service.
+
+Claude's `session_listing.scope: "loaded_only"` also applies when `sessions` is empty and the scan is healthy. A saved Claude Desktop chat may still exist. For an authorized send to a missing named chat, follow [named Claude chat resolution](#a-named-claude-chat-is-not-in-discovery) before reporting the destination unavailable. For a read-only discovery request, report the scope and leave chats unopened.
 
 During setup, inspect the chosen installation before downloading. Compare its version with the latest published stable GitHub release; reuse verified local files or a verified cached ZIP when current or newer. Download only for a newer stable release or missing/damaged files. Do not downgrade or manually overwrite a running installation, private data or local modifications; use the managed update workflow for an existing runtime. If offline, reuse verified compatible files and report that update availability is unknown. Follow the current agent setup checklist over conflicting instructions in an older package.
 
