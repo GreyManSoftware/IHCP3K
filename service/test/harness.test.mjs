@@ -295,3 +295,31 @@ test('native catalogue follows executable and entitlement changes, keeps last co
  release();await active;
  assert.equal(r.catalogue.profile(store.db.prepare('SELECT * FROM harnesses WHERE id=?').get('alpha')).native_version,'operator replacement');
 });
+
+test('native usage refreshes with the catalogue, is withheld once its window resets, and keeps the last reading when a usage read fails',async t=>{
+ const {store,r,a}=fixture(t);
+ let now=Date.parse('2026-12-04T12:00:00Z'),probes=0,usage_error;
+ const iso=ms=>new Date(ms).toISOString();let resets=now+600000;
+ store.now=()=>now;
+ r.catalogue=new NativeCatalogue(store,{identify:()=>({executable:'/native/codex',fingerprint:'one'}),
+  observe:async(config,base,options)=>{
+   if(config.cwd==='/alpha')probes++;
+   const observed_at=options.now();
+   return {...base,native_version:'one',observed_at,models:[],usage:usage_error?base.usage:[{pool:'codex',window:'10080 minutes',source:'Native account/rateLimits/read',observed_at,percent_used:17,resets_at:iso(resets)}],...(usage_error?{usage_error}:{})};
+  }});
+ const alpha=async()=> (await r.discover(a,{models_only:true})).harnesses.find(h=>h.harness==='alpha');
+ const row=store.db.prepare('SELECT * FROM harnesses WHERE id=?').get('alpha');
+ // A catalogue saved before usage was read natively is refreshed early.
+ r.catalogue.save('alpha',{revision:row.revision,fingerprint:'one',observed:{observed_at:iso(now-120000),native_version:'old',models:[],source:'old'}});
+ let h=await alpha();
+ assert.equal(probes,1);assert.equal(h.profile.usage[0].percent_used,17);assert.equal(h.profile.usage[0].expired,false);assert.equal(h.profile.usage[0].stale,false);
+ assert.deepEqual(h.usage_reading,{source:'Native account/rateLimits/read',observed_at:iso(now),error:null,stale:false,expired:false});
+ now+=300000;await alpha();assert.equal(probes,1); // Fresh and unexpired: no probe.
+ now+=360000;usage_error='NATIVE_USAGE_RPC_FAILED';h=await alpha(); // Past the reset: refreshed early, but the usage read fails.
+ assert.equal(probes,2);assert.equal(h.model_catalogue.error,null);
+ assert.equal(h.profile.usage[0].percent_used,null);assert.equal(h.profile.usage[0].last_percent_used,17);assert.equal(h.profile.usage[0].expired,true);
+ assert.equal(h.usage_reading.error,'NATIVE_USAGE_RPC_FAILED');assert.equal(h.usage_reading.stale,true);assert.equal(h.usage_reading.expired,true);
+ now+=300000;await alpha();assert.equal(probes,2); // A failed usage read waits for the hourly refresh.
+ now+=3600000;usage_error=undefined;resets=now+86400000;h=await alpha();
+ assert.equal(probes,3);assert.equal(h.profile.usage[0].percent_used,17);assert.equal(h.profile.usage[0].expired,false);assert.equal(h.usage_reading.error,null);
+});

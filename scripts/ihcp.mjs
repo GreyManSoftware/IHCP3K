@@ -84,7 +84,8 @@ export async function main(args=process.argv.slice(2)){
      if(requested.expected_revision!==current.revision)throw Error('HARNESS_REVISION_CONFLICT');
      validateDiscovery(discovery);
      if(discovery.type!==current.discovery.type)throw Error('HARNESS_TYPE_CHANGE_REQUIRES_RELINK');
-     profile=await observeNativeProfile(discovery,profile);
+     // A failed usage read keeps the previous dated usage; the snapshot itself has no error field.
+     const {usage_error:_usageError,...observed}=await observeNativeProfile(discovery,profile);profile=observed;
     }
     const result=await call(client,'harness.configure',{harness:state.harness,expected_revision:requested.expected_revision,discovery,profile,notification});
     return {...result,credentials_preserved:true};

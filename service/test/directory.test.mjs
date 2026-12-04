@@ -61,9 +61,13 @@ test('relink and deregistration revoke stale principals without discarding mail'
 test('usage is advisory, does not reset itself and rejects older snapshots',t=>{
  const {dir,advance}=fixture(t),a=register(dir,'a');advance(700000);
  const row=dir.discover(a.session).entries[0];assert.equal(row.stale,true);assert.equal(row.usage[0].stale,true);assert.equal(row.usage[0].percent_used,74);assert.equal(row.presence.awake,'unknown');
- const newer={...profile(),observed_at:'2026-11-14T00:11:00Z'};
- assert.equal(dir.refresh(a.session,{endpoint:'a',expected_revision:1,profile:newer}).revision,2);
- assert.throws(()=>dir.refresh(a.session,{endpoint:'a',expected_revision:2,profile:profile()}),/STALE_OBSERVATION/);
+ assert.equal(row.usage[0].expired,false);
+ const reset={...profile(),observed_at:'2026-11-14T00:10:00Z',usage:[{...profile().usage[0],observed_at:'2026-11-14T00:10:00Z',resets_at:'2026-11-14T00:05:00Z'}]};
+ dir.refresh(a.session,{endpoint:'a',expected_revision:1,profile:reset});
+ const expired=dir.discover(a.session).entries[0].usage[0];assert.equal(expired.expired,true);assert.equal(expired.percent_used,null);assert.equal(expired.last_percent_used,74);
+ const newer={...profile(),observed_at:'2026-11-14T00:11:00Z',usage:[{...profile().usage[0],observed_at:'2026-11-14T00:11:00Z'}]};
+ assert.equal(dir.refresh(a.session,{endpoint:'a',expected_revision:2,profile:newer}).revision,3);
+ assert.throws(()=>dir.refresh(a.session,{endpoint:'a',expected_revision:3,profile:profile()}),/STALE_OBSERVATION/);
 });
 
 test('directory and credentials survive restart, while restored credentials require relink',async t=>{

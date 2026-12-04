@@ -44,17 +44,30 @@ test('operator-pinned Windows package survives versioned paths without PATH fall
  assert.equal(resolveExecutable(config),config.executable);
 });
 
-test('native profile uses only version and paginated catalogue, preserving separately dated usage',async()=>{
- const {process,calls}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'model-a'}],nextCursor:'next'}}:req.id===3?{id:3,result:{data:[{id:'model-b'}],nextCursor:null}}:null);
+test('native profile reads version, paginated catalogue and window usage only, keeping models when usage fails',async()=>{
+ const limits={rateLimitsByLimitId:{codex:{limitId:'codex',primary:{usedPercent:17,windowDurationMins:10080,resetsAt:1796888632},secondary:{usedPercent:140,windowDurationMins:300,resetsAt:null},credits:{balance:'330'}}},accountId:'private-account',rateLimitResetCredits:{credits:[{id:'private-credit'}]}};
+ const {process,calls}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'model-a'}],nextCursor:'next'}}:req.id===3?{id:3,result:{data:[{id:'model-b'}],nextCursor:null}}:req.id===4?{id:4,result:limits}:null);
  const previous={models:[],usage:[{observed_at:'2020-01-01T00:00:00Z'}]};
- const next=await observeNativeProfile(config,previous,{spawnProcess:()=>process,runVersion:()=>({status:0,stdout:'codex 2'}),now:()=> '2026-01-01T00:00:00Z'});
- assert.deepEqual(calls.map(c=>c.method),['initialize','initialized','model/list','model/list']);
- assert.deepEqual(next.models.map(m=>m.id),['model-a','model-b']);assert.equal(next.native_version,'codex 2');assert.deepEqual(next.usage,previous.usage);
+ const run=(spawnProcess,extra={})=>observeNativeProfile({...config,...extra},previous,{spawnProcess,runVersion:()=>({status:0,stdout:'codex 2'}),now:()=> '2026-01-01T00:00:00Z'});
+ const next=await run(()=>process);
+ assert.deepEqual(calls.map(c=>c.method),['initialize','initialized','model/list','model/list','account/rateLimits/read']);
+ assert.deepEqual(next.models.map(m=>m.id),['model-a','model-b']);assert.equal(next.native_version,'codex 2');assert.equal(next.usage_error,undefined);
+ assert.deepEqual(next.usage,[
+  {pool:'codex',window:'10080 minutes',source:'Native account/rateLimits/read',observed_at:'2026-01-01T00:00:00Z',percent_used:17,resets_at:'2026-12-10T07:43:52.000Z'},
+  {pool:'codex',window:'300 minutes',source:'Native account/rateLimits/read',observed_at:'2026-01-01T00:00:00Z',percent_used:100,resets_at:null}]);
+ assert.equal(/private|balance|330/.test(JSON.stringify(next)),false);
+ for(const [reply,code] of [[{error:{code:-32601}},'NATIVE_USAGE_RPC_FAILED'],[{result:{rateLimitsByLimitId:{codex:{primary:{usedPercent:'high',windowDurationMins:1}}}}},'NATIVE_USAGE_INVALID']]){
+  const {process:p}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'kept'}],nextCursor:null}}:req.id===3?{id:3,...reply}:null);
+  const r=await run(()=>p);assert.deepEqual(r.models.map(m=>m.id),['kept']);assert.equal(r.usage_error,code);assert.deepEqual(r.usage,previous.usage);
+ }
+ const {process:quiet}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'partial'}],nextCursor:null}}:null);
+ let killed=0;quiet.stdin.end=()=>{};quiet.kill=()=>{killed++;}; // Usage never answers and the process never closes.
+ const late=await run(()=>quiet,{timeout_ms:100});assert.deepEqual(late.models.map(m=>m.id),['partial']);assert.equal(late.usage_error,'NATIVE_USAGE_TIMEOUT');assert.equal(killed,1);
  await assert.rejects(observeNativeProfile(config,previous,{runVersion:()=>({status:1})}),/NATIVE_VERSION_UNAVAILABLE/);
  const {process:broken}=processFixture(req=>req.id?{id:req.id,error:{code:1}}:null);
  await assert.rejects(observeNativeProfile(config,previous,{spawnProcess:()=>broken,runVersion:()=>({status:0,stdout:'codex 3'})}),/NATIVE_PROFILE_RPC_FAILED/);
- const {process:stuck}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'partial'}],nextCursor:null}}:null);
- let killed=0;stuck.stdin.end=()=>{};stuck.kill=()=>{killed++;}; // No close event, even after termination.
+ const {process:stuck}=processFixture(req=>req.id===1?{id:1,result:{}}:null);
+ killed=0;stuck.stdin.end=()=>{};stuck.kill=()=>{killed++;}; // No close event, even after termination.
  await assert.rejects(observeNativeProfile({...config,timeout_ms:100},previous,{spawnProcess:()=>stuck,runVersion:()=>({status:0,stdout:'codex 3'})}),/NATIVE_PROFILE_TIMEOUT/);
  assert.equal(killed,1);
  const claude=await observeNativeProfile({...config,type:'claude'},{models:[{id:'old',access:'available'}],usage:[]},{runVersion:()=>({status:0,stdout:'claude 2'})});assert.equal(claude.models[0].access,'unknown');

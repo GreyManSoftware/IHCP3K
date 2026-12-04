@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {realpathSync,statSync} from 'node:fs';
 import {observeNativeProfile} from './native-profile.mjs';
 import {resolveExecutable} from './trusted-executable.mjs';
+import {describeUsage,usageExpired} from './usage.mjs';
 
 const REFRESH_MS=3600000;
 const RETRY_MS=60000;
@@ -37,8 +38,14 @@ export class NativeCatalogue {
  }
  profile(row){
   const base=JSON.parse(row.profile_json),{observed}=this.read(row);
-  if(!observed)return base;
-  return {...base,...observed};
+  const now=this.store.now(),profile=observed?{...base,...observed}:base;
+  return {...profile,usage:(profile.usage??[]).map(u=>describeUsage(u,now,REFRESH_MS))};
+ }
+ usageStatus(row){
+  const {observed,usage_error}=this.read(row),now=this.store.now();
+  const native=observed?.usage!==undefined,observed_at=native?observed.observed_at:null;
+  return {source:native?'Native account/rateLimits/read':'Operator snapshot',observed_at,error:usage_error??null,
+   stale:!!usage_error||!native||now-Date.parse(observed_at)>=REFRESH_MS,expired:usageExpired(observed?.usage??JSON.parse(row.profile_json).usage,now)};
  }
  status(row){
   const {observed,error,retry_at}=this.read(row);
@@ -60,24 +67,30 @@ export class NativeCatalogue {
    if(saved.lease_until>now)return false;
    const same=saved.fingerprint===fingerprint;
    if(saved.error&&same&&saved.retry_at>now)return false;
-   if(same&&!force&&!saved.error&&saved.observed&&now-Date.parse(saved.observed.observed_at)<REFRESH_MS)return false;
+   const age=saved.observed?now-Date.parse(saved.observed.observed_at):Infinity;
+   // Usage missing (older installs) or past its reset is refreshed early, at most once a minute, unless the last read failed.
+   const usageDue=!saved.usage_error&&age>=RETRY_MS&&(saved.observed?.usage===undefined||usageExpired(saved.observed.usage,now));
+   if(same&&!force&&!saved.error&&saved.observed&&age<REFRESH_MS&&!usageDue)return false;
    this.save(row.id,{...saved,revision:row.revision,fingerprint,token,lease_until:now+LEASE_MS});
    return true;
   });
   if(!claimed)return;
-  let observed,error;
+  let observed,error,usage_error;
   try{
    if(identityError)throw Object.assign(Error(identityError),{code:identityError});
-   const profile=await this.observe(config,JSON.parse(row.profile_json),{executable,signal,now:()=>new Date(this.store.now()).toISOString()});
+   const {usage_error:failedUsage,...profile}=await this.observe(config,JSON.parse(row.profile_json),{executable,signal,now:()=>new Date(this.store.now()).toISOString()});
    this.store.directory.validateProfile(profile);
    if(this.identify(config).fingerprint!==fingerprint)throw Object.assign(Error('NATIVE_EXECUTABLE_CHANGED'),{code:'NATIVE_EXECUTABLE_CHANGED'});
-   observed=Object.fromEntries(['observed_at','native_version','models','source'].map(field=>[field,profile[field]]));
+   usage_error=failedUsage;
+   observed=Object.fromEntries(['observed_at','native_version','models','source',...(usage_error?[]:['usage'])].map(field=>[field,profile[field]]));
   }catch(e){error=e.code??'NATIVE_PROFILE_FAILED';}
   this.store.transaction(()=>{
    if(!matches())return;
    const saved=this.read(row),now=this.store.now();
    if(saved.token!==token||saved.lease_until<=now)return;
-   this.save(row.id,{revision:row.revision,fingerprint,observed:observed??saved.observed,error,retry_at:error?now+RETRY_MS:null});
+   // A failed usage read keeps the last native usage reading; expiry still applies to it.
+   const kept=observed&&usage_error&&saved.observed?.usage!==undefined?{...observed,usage:saved.observed.usage}:observed;
+   this.save(row.id,{revision:row.revision,fingerprint,observed:kept??saved.observed,error,retry_at:error?now+RETRY_MS:null,usage_error:observed?usage_error??null:saved.usage_error??null});
   });
  }
 }

@@ -1,5 +1,6 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {ServiceError} from './store.mjs';
+import {describeUsage} from './usage.mjs';
 
 const hash = s => createHash('sha256').update(s).digest('hex');
 const check = (v,c) => {if(!v)throw new ServiceError(c);};
@@ -126,7 +127,7 @@ export class Directory {
     const rows=this.db.prepare('SELECT * FROM endpoints WHERE active=1 AND id>? ORDER BY id').all(after).filter(r=>permitted.includes(r.id)).slice(0,limit+1);
     return {entries:rows.slice(0,limit).map(r=>{
       const profile=JSON.parse(r.profile_json),age=Math.max(0,(this.store.now()-Date.parse(profile.observed_at))/1000);
-      return {endpoint:r.id,harness:r.harness,revision:r.revision,profile,age_s:age,stale:age>profile.fresh_for_s,advisory:true,usage:profile.usage.map(u=>({...u,age_s:Math.max(0,(this.store.now()-Date.parse(u.observed_at))/1000),stale:this.store.now()-Date.parse(u.observed_at)>300000,advisory:true})),presence:{last_client_seen:r.last_seen?iso(r.last_seen):null,attendance_until:this.store.attendance(r.id)?.deadline?iso(this.store.attendance(r.id).deadline):null,waiter_last_seen:(this.store.waiterLastSeen?.(r.id)??this.store.lastSeen.get(r.id))?iso(this.store.waiterLastSeen?.(r.id)??this.store.lastSeen.get(r.id)):null,awake:'unknown'},can_send:p.scopes.send?.includes(r.id)??false};
+      return {endpoint:r.id,harness:r.harness,revision:r.revision,profile,age_s:age,stale:age>profile.fresh_for_s,advisory:true,usage:profile.usage.map(u=>describeUsage(u,this.store.now(),300000)),presence:{last_client_seen:r.last_seen?iso(r.last_seen):null,attendance_until:this.store.attendance(r.id)?.deadline?iso(this.store.attendance(r.id).deadline):null,waiter_last_seen:(this.store.waiterLastSeen?.(r.id)??this.store.lastSeen.get(r.id))?iso(this.store.waiterLastSeen?.(r.id)??this.store.lastSeen.get(r.id)):null,awake:'unknown'},can_send:p.scopes.send?.includes(r.id)??false};
     }),next_after:rows.length>limit?rows[limit-1].id:null};
   }
   deregister(p,{endpoint,expected_revision}){

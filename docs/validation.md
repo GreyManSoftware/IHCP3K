@@ -61,6 +61,10 @@ Setup now reuses verified local packages and keeps lifecycle/destructive tests o
 
 This page distinguishes automated tests from checks performed in real agent applications. A **fixture** is controlled test data or a simulated app response; a **rehearsal** exercises a specific real workflow. Neither proves compatibility with every app version. Technical terms are defined in [terminology](terminology.md).
 
+## Version 1.5.7: native Codex usage
+
+Fixture tests cover the observer reading `account/rateLimits/read` after a complete `model/list`, keeping only window, percentage and reset time (no account ID, credits or reset-credit records), clamping over-100 percentages, and keeping the model list with a reported error when the usage call fails, returns malformed data or never answers. Catalogue tests cover the early refresh of a catalogue saved without usage, no probe while a reading is fresh, the early refresh once a reset time passes, a failed usage read keeping the last reading as `expired` with `percent_used: null` and waiting for the hourly refresh, and recovery. Directory tests cover expiry of operator snapshots. A read-only live call on Windows Codex 26.1123 returned a 7-day (`10080 minutes`) window with its percentage and reset time.
+
 ## Version 1.5.6: Claude discovery scope
 
 Regression tests exercise empty and populated successful Claude scans, the MCP tool description, and CLI help. The response describes its loaded-only scope and points authorized named-chat sends to the existing resolver. A read-only Windows check on v1.5.5 found a saved non-archived target that cleared the resolver's identity checks while absent from a successful native inventory. That check did not open or send to the target.
