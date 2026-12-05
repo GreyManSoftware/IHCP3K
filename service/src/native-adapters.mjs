@@ -56,7 +56,7 @@ const bounded = (value, fallback, max) => value === undefined ? fallback :
 function environment() {
   // No inherited API keys, provider overrides, NODE_OPTIONS, shell hooks, or
   // cross-session tokens. Existing native subscription authentication stays native.
-  const allowed = /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL)$/i;
+  const allowed = /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL|USER|LOGNAME)$/i;
   return Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.test(key)));
 }
 

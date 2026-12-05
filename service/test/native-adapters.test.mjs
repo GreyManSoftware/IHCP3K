@@ -124,15 +124,18 @@ test('command building pins filesystem/tool flags, native model, cwd and disposa
     '--json', '--model', base.model, '--cd', base.cwd, '--ephemeral', '-']);
 });
 
-test('environment does not import provider keys, model overrides or Node preload hooks', () => {
+test('environment keeps the login identity but not provider keys, model overrides or Node preload hooks', () => {
   const vars = ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'COPILOT_MODEL', 'NODE_OPTIONS', 'CLAUDE_CODE_MESSAGING_TOKEN'];
-  const previous = vars.map(name => process.env[name]);
+  const kept = ['USER', 'LOGNAME']; // the macOS Keychain sign-in lookup needs USER
+  const previous = [...vars, ...kept].map(name => process.env[name]);
   try {
     for (const name of vars) process.env[name] = 'synthetic-sensitive-value';
+    for (const name of kept) process.env[name] = 'synthetic-user';
     const {options} = buildNativeCommand({...base, type:'codex-worker'}, 'worker', {prompt:'test'});
     for (const name of vars) assert.equal(options.env[name], undefined);
+    for (const name of kept) assert.equal(options.env[name], 'synthetic-user');
   } finally {
-    vars.forEach((name, i) => { if (previous[i] === undefined) delete process.env[name]; else process.env[name] = previous[i]; });
+    [...vars, ...kept].forEach((name, i) => { if (previous[i] === undefined) delete process.env[name]; else process.env[name] = previous[i]; });
   }
 });
 

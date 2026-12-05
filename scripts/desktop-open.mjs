@@ -155,7 +155,7 @@ export function desktopOpener({runtimeFile,journalDir,tty=!!process.stdin.isTTY&
   try{const h=db.prepare('SELECT config_json FROM harnesses WHERE id=? AND active=1').get(harness.harness);if(!h)return {status:'harness_unavailable'};config=JSON.parse(h.config_json);}finally{db.close();}
   try{config={...config,executable:resolveExecutable(config)};}catch{return {status:'desktop_launcher_unavailable'};}
   if(config.type!=='claude'||!path.isAbsolute(config.executable)||!/^(claude|claude\.exe)$/i.test(path.basename(config.executable))||!path.isAbsolute(config.cwd))return {status:'desktop_launcher_unavailable'};
-  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL)$/i.test(key)));
+  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL|USER|LOGNAME)$/i.test(key)));
   const list=run(config.executable,['agents','--json'],{cwd:config.cwd,env,encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:16*1024*1024});
   if(list.error||list.status!==0)return {status:'discovery_unavailable'};
   let rows;try{rows=JSON.parse(list.stdout);if(!Array.isArray(rows))throw Error();}catch{return {status:'discovery_unavailable'};}
