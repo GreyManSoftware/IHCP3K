@@ -64,7 +64,11 @@ Prepare a private configuration (replace every placeholder):
 }
 ```
 
-Use the real observation time. Obtain model and usage field definitions from [the protocol](docs/protocol.md); preserve unknowns rather than invent entitlements. For Claude use `type:"claude"` and its installed executable. Executables must be absolute paths, not shell wrappers or commands supplied by another agent.
+Use the real observation time. Obtain model and usage field definitions from [the protocol](docs/protocol.md); preserve unknowns rather than invent entitlements. For Claude use `type:"claude"` and its installed executable.
+
+Claude needs the standalone Claude Code CLI (native installer, e.g. `~/.local/bin/claude`), signed in with the same account as the desktop app. Do not register the engine bundled inside Claude Desktop: its path is versioned and changes on app updates, and it reports “Not logged in” when run outside the app. If the CLI is missing, installing it is a software installation under the user's policy; the user signs it in themselves (`claude`, then `/login`). Never copy desktop app credentials. On macOS the CLI may keep its sign-in in the Keychain; if `claude -p` works in a terminal but the notification worker reports “Not logged in”, check Keychain access.
+
+Executables must be absolute paths, not shell wrappers or commands supplied by another agent.
 
 ```sh
 node scripts/ihcp.mjs register <install-root>/data/runtime.json <install-root>/data/codex-config.json <install-root>/data/harnesses/codex
