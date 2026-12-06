@@ -60,6 +60,15 @@ test('native profile reads version, paginated catalogue and window usage only, k
   const {process:p}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'kept'}],nextCursor:null}}:req.id===3?{id:3,...reply}:null);
   const r=await run(()=>p);assert.deepEqual(r.models.map(m=>m.id),['kept']);assert.equal(r.usage_error,code);assert.deepEqual(r.usage,previous.usage);
  }
+ // The schema allows a null duration: that window keeps a slot label and its valid sibling is kept.
+ const unknownDuration={rateLimitsByLimitId:{codex:{limitId:'codex',primary:{usedPercent:5,windowDurationMins:null,resetsAt:null},secondary:{usedPercent:17,windowDurationMins:10080,resetsAt:1796888632}}}};
+ const {process:nullWindow}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'kept'}],nextCursor:null}}:req.id===3?{id:3,result:unknownDuration}:null);
+ assert.deepEqual((await run(()=>nullWindow)).usage.map(u=>[u.window,u.percent_used]),[['primary window',5],['10080 minutes',17]]);
+ // A broken pipe on the usage request keeps the complete model list; on a model page it stays fatal.
+ const pipeFailure=method=>{const {process:p}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'kept'}],nextCursor:null}}:null);
+  const write=p.stdin.write;p.stdin.write=data=>{if(JSON.parse(data).method===method){queueMicrotask(()=>p.stdin.emit('error',Object.assign(Error('EPIPE'),{code:'EPIPE'})));return false;}return write(data);};return p;};
+ const piped=await run(()=>pipeFailure('account/rateLimits/read'));assert.deepEqual(piped.models.map(m=>m.id),['kept']);assert.equal(piped.usage_error,'NATIVE_USAGE_WRITE_FAILED');
+ await assert.rejects(run(()=>pipeFailure('model/list')),/NATIVE_PROFILE_WRITE_FAILED/);
  const {process:quiet}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'partial'}],nextCursor:null}}:null);
  let killed=0;quiet.stdin.end=()=>{};quiet.kill=()=>{killed++;}; // Usage never answers and the process never closes.
  const late=await run(()=>quiet,{timeout_ms:100});assert.deepEqual(late.models.map(m=>m.id),['partial']);assert.equal(late.usage_error,'NATIVE_USAGE_TIMEOUT');assert.equal(killed,1);

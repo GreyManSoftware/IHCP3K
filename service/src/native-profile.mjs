@@ -38,7 +38,7 @@ export async function observeNativeProfile(config,previous,{
   child.on('spawn',()=>{if(settled&&!exited)try{child.kill('SIGKILL');}catch{/* Best effort. */}});
   child.on('exit',()=>{exited=true;});
   child.on('error',()=>fail('NATIVE_PROFILE_START_FAILED'));
-  child.stdin.on('error',()=>fail('NATIVE_PROFILE_WRITE_FAILED'));
+  child.stdin.on('error',()=>{if(listed&&!complete&&!signal?.aborted){usage_error='NATIVE_USAGE_WRITE_FAILED';finish();}else fail('NATIVE_PROFILE_WRITE_FAILED');});
   child.stderr.on('data',d=>{bytes+=d.length;if(bytes>4194304)fail('NATIVE_PROFILE_OUTPUT_LIMIT');});
   child.stdout.on('data',d=>{
    if(settled)return;
@@ -101,13 +101,15 @@ export function parseUsage(result,observed_at){
   if(!limit||typeof limit!=='object'||Array.isArray(limit))throw invalid();
   const pool=typeof limit.limitId==='string'&&limit.limitId?limit.limitId:key;
   if(!pool||pool.length>100)throw invalid();
-  for(const w of [limit.primary,limit.secondary]){
+  for(const [slot,w] of [['primary',limit.primary],['secondary',limit.secondary]]){
    if(w===null||w===undefined)continue;
    const {usedPercent,windowDurationMins,resetsAt}=w;
    if(!Number.isFinite(usedPercent)||usedPercent<0)throw invalid();
-   if(!Number.isInteger(windowDurationMins)||windowDurationMins<=0)throw invalid();
+   // The App Server schema allows a null duration; label such a window by its slot.
+   const unknown=windowDurationMins===null||windowDurationMins===undefined;
+   if(!unknown&&(!Number.isInteger(windowDurationMins)||windowDurationMins<=0))throw invalid();
    if(!(resetsAt===null||resetsAt===undefined||Number.isFinite(resetsAt)&&resetsAt>0&&resetsAt<1e11))throw invalid();
-   usage.push({pool,window:windowDurationMins+' minutes',source:USAGE_SOURCE,observed_at,percent_used:Math.min(100,usedPercent),resets_at:resetsAt===null||resetsAt===undefined?null:new Date(resetsAt*1000).toISOString()});
+   usage.push({pool,window:unknown?slot+' window':windowDurationMins+' minutes',source:USAGE_SOURCE,observed_at,percent_used:Math.min(100,usedPercent),resets_at:resetsAt===null||resetsAt===undefined?null:new Date(resetsAt*1000).toISOString()});
   }
  }
  if(usage.length>50)throw invalid();

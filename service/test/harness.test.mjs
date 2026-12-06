@@ -314,12 +314,17 @@ test('native usage refreshes with the catalogue, is withheld once its window res
  let h=await alpha();
  assert.equal(probes,1);assert.equal(h.profile.usage[0].percent_used,17);assert.equal(h.profile.usage[0].expired,false);assert.equal(h.profile.usage[0].stale,false);
  assert.deepEqual(h.usage_reading,{source:'Native account/rateLimits/read',observed_at:iso(now),error:null,stale:false,expired:false});
+ const sampledAt=iso(now);assert.equal('usage_observed_at' in h.profile,false);
  now+=300000;await alpha();assert.equal(probes,1); // Fresh and unexpired: no probe.
  now+=360000;usage_error='NATIVE_USAGE_RPC_FAILED';h=await alpha(); // Past the reset: refreshed early, but the usage read fails.
  assert.equal(probes,2);assert.equal(h.model_catalogue.error,null);
  assert.equal(h.profile.usage[0].percent_used,null);assert.equal(h.profile.usage[0].last_percent_used,17);assert.equal(h.profile.usage[0].expired,true);
  assert.equal(h.usage_reading.error,'NATIVE_USAGE_RPC_FAILED');assert.equal(h.usage_reading.stale,true);assert.equal(h.usage_reading.expired,true);
+ // The reading keeps its own sample time, not the newer model refresh time.
+ assert.equal(h.usage_reading.observed_at,sampledAt);assert.equal(h.model_catalogue.observed_at,iso(now));
  now+=300000;await alpha();assert.equal(probes,2); // A failed usage read waits for the hourly refresh.
+ now+=3600000;h=await alpha();assert.equal(probes,3);assert.equal(h.usage_reading.observed_at,sampledAt); // Failed again: still the original sample.
+ now+=300000;
  now+=3600000;usage_error=undefined;resets=now+86400000;h=await alpha();
- assert.equal(probes,3);assert.equal(h.profile.usage[0].percent_used,17);assert.equal(h.profile.usage[0].expired,false);assert.equal(h.usage_reading.error,null);
+ assert.equal(probes,4);assert.equal(h.profile.usage[0].percent_used,17);assert.equal(h.profile.usage[0].expired,false);assert.equal(h.usage_reading.error,null);assert.equal(h.usage_reading.observed_at,iso(now));
 });

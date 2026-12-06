@@ -38,14 +38,18 @@ export class NativeCatalogue {
  }
  profile(row){
   const base=JSON.parse(row.profile_json),{observed}=this.read(row);
-  const now=this.store.now(),profile=observed?{...base,...observed}:base;
+  const {usage_observed_at:_sampled,...fields}=observed??{};
+  const now=this.store.now(),profile=observed?{...base,...fields}:base;
   return {...profile,usage:(profile.usage??[]).map(u=>describeUsage(u,now,REFRESH_MS))};
  }
  usageStatus(row){
   const {observed,usage_error}=this.read(row),now=this.store.now();
-  const native=observed?.usage!==undefined,observed_at=native?observed.observed_at:null;
+  const native=observed?.usage!==undefined,operator=JSON.parse(row.profile_json).usage;
+  // The usage sample's own time, never the model refresh time: a failed usage read keeps an older sample.
+  const sampled=usage=>(usage??[]).map(u=>u.observed_at).filter(t=>typeof t==='string'&&Number.isFinite(Date.parse(t))).sort().at(-1)??null;
+  const observed_at=native?observed.usage_observed_at??observed.observed_at:sampled(operator);
   return {source:native?'Native account/rateLimits/read':'Operator snapshot',observed_at,error:usage_error??null,
-   stale:!!usage_error||!native||now-Date.parse(observed_at)>=REFRESH_MS,expired:usageExpired(observed?.usage??JSON.parse(row.profile_json).usage,now)};
+   stale:!!usage_error||!native||now-Date.parse(observed_at)>=REFRESH_MS,expired:usageExpired(native?observed.usage:operator,now)};
  }
  status(row){
   const {observed,error,retry_at}=this.read(row);
@@ -83,13 +87,14 @@ export class NativeCatalogue {
    if(this.identify(config).fingerprint!==fingerprint)throw Object.assign(Error('NATIVE_EXECUTABLE_CHANGED'),{code:'NATIVE_EXECUTABLE_CHANGED'});
    usage_error=failedUsage;
    observed=Object.fromEntries(['observed_at','native_version','models','source',...(usage_error?[]:['usage'])].map(field=>[field,profile[field]]));
+   if(!usage_error)observed.usage_observed_at=profile.observed_at;
   }catch(e){error=e.code??'NATIVE_PROFILE_FAILED';}
   this.store.transaction(()=>{
    if(!matches())return;
    const saved=this.read(row),now=this.store.now();
    if(saved.token!==token||saved.lease_until<=now)return;
    // A failed usage read keeps the last native usage reading; expiry still applies to it.
-   const kept=observed&&usage_error&&saved.observed?.usage!==undefined?{...observed,usage:saved.observed.usage}:observed;
+   const kept=observed&&usage_error&&saved.observed?.usage!==undefined?{...observed,usage:saved.observed.usage,usage_observed_at:saved.observed.usage_observed_at??saved.observed.observed_at}:observed;
    this.save(row.id,{revision:row.revision,fingerprint,observed:kept??saved.observed,error,retry_at:error?now+RETRY_MS:null,usage_error:observed?usage_error??null:saved.usage_error??null});
   });
  }
