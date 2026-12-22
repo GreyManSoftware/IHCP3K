@@ -5,7 +5,7 @@ description: Set up, update, register, unregister or inspect IHCP3K; discover co
 
 # Harness interop
 
-Use IHCP3K **1.5.7**, local MCP tools and the shared private SQLite runtime chosen by the user. A harness is an agent application/account installation. Register the harness once; do not enrol each session. Read [agent setup](../../AGENT_SETUP.md) before installation and [usage](../../docs/usage.md) for invocation examples.
+Use IHCP3K **1.5.8**, local MCP tools and the shared private SQLite runtime chosen by the user. A harness is an agent application/account installation. Register the harness once; do not enrol each session. Read [agent setup](../../AGENT_SETUP.md) before installation and [usage](../../docs/usage.md) for invocation examples.
 
 ## Choose the communication route
 
@@ -104,7 +104,7 @@ Where the receiving Claude session exposes a native background-task API that wak
 
 Only the target chat can own this background task. An external process, a replacement worker chat or a detached shell is not a substitute. Do not install an OS service or schedule. If native task completion does not wake the owner, use the normal notification fallback. On timeout stop or re-arm only while this messaging work is active; do not create endless model-driven polling. The lease suppresses new wake messages for up to 120 seconds while listening and 15 seconds after pending mail is reported. If the task crashes or the owner does not handle it, expiry restores normal notification eligibility; existing queued/uncertain notifications cannot be recalled or automatically replayed.
 
-For idle Codex, the inspected queue interface has no supported hidden-message option. Its fallback is `[IHCP3K] New message.` Handle it quietly using this skill. Do not promise every notification will be hidden. An already queued older notification may still contain the previous long text.
+Codex can receive an `ihcp3k_inbox_status` tool output or a queued `[IHCP3K] New message.` prompt. Handle either quietly by checking this chat's inbox once. Active `session.wait` and `session.exchange` calls receive claims directly. Prefer exchange while waiting for a reply. Handle unrelated mail too. Complete handled messages and use correlated decision replies for blockers. Releasing unstarted work keeps it claimable and schedules a later reminder. Avoid releasing and reclaiming the same item in a loop. A submitted tool output or queue receipt never proves the message was handled.
 
 
 ### A named Claude chat is not in discovery

@@ -1,6 +1,6 @@
 # Agent setup and operation
 
-Install **IHCP3K 1.5.7** by registering each harness once. A harness is an agent application and its local account/profile, such as this Codex installation. Native sessions are discovered automatically; do not ask users to enrol every chat.
+Install **IHCP3K 1.5.8** by registering each harness once. A harness is an agent application and its local account/profile, such as this Codex installation. Native sessions are discovered automatically; do not ask users to enrol every chat.
 
 ## First install
 
@@ -116,7 +116,7 @@ Registration/discovery does not prove that a receiving chat has read a message. 
 
 Codex registration defaults to `{"enabled":true,"type":"codex-queue"}`. Claude requires `{"enabled":true,"type":"claude-message","binding_mode":"session-file","model":"<verified available model>","verified":true,"max_turns":6}`. Validate the installed restricted messaging route before setting `verified:true`. It maps the discovered UUID through native session registration metadata, checks a unique current native reference, and rechecks the binding before sending. Missing or ambiguous targets leave mail pending. See [native adapters](docs/native-adapters.md).
 
-Where Claude exposes a target-owned background task with native completion events, use the skill's `listen` workflow to receive without inserting a user-message notification. This is a session-owned bounded task, not another registration or an OS service. Retain the native-message adapter as the crash/idle fallback. Do not require a listener or another question to finish installation; idle Codex has no verified hidden wake API.
+Where Claude exposes a target-owned background task with native completion events, use the skill's `listen` workflow to receive without inserting a user-message notification. This is a session-owned bounded task, not another registration or an OS service. Retain the native-message adapter as the crash/idle fallback. Do not require a listener or another question to finish installation; managed Codex notifications check for an existing local server before using the visible queue. Do not start a daemon or enable remote control for this check.
 
 **Notifications are part of setup, not an optional extra.** Test a harmless request and reply while each receiving chat is idle, without asking either user to check an inbox. Record native queuing separately from the receiving chat actually claiming and answering. Do not call the install complete with disabled, unconfigured or untested notifications. If native access is blocked, report setup as incomplete and the exact blocker; preserve the pending message. Closed-app delivery is a separate capability and must not be promised without proof.
 

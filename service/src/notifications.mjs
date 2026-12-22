@@ -21,10 +21,17 @@ export class Notifications {
      let reservation;try{reservation=this.store.reserveWake(p,{recipient});}catch{return {status:'unavailable'};}
      if(!reservation.reserved)return {status:reservation.state};
      const abort=new AbortController();
-     const task=Promise.resolve().then(()=>this.notify(config,{recipient,signal:abort.signal})).catch(()=>({status:'uncertain'})).then(result=>{
-       const state=result.status==='queued'?'queued':result.definitely_not_started===true?'not_dispatched':'uncertain';
+     // A different process can attend, claim, pause or relink during the proxy handshake.
+     const current=()=>this.store.transaction(()=>{
+       const wake=this.store.db.prepare("SELECT 1 FROM wake_dispatch WHERE recipient=? AND generation=? AND state='reserved' AND deadline>?").get(recipient,reservation.generation,this.store.now());
+       const binding=this.store.db.prepare('SELECT 1 FROM endpoints WHERE id=? AND active=1 AND revision=?').get(recipient,config.endpoint_revision);
+       const owner=config.harness_revision===undefined||this.store.db.prepare('SELECT 1 FROM harness_sessions s JOIN harnesses h ON h.id=s.harness WHERE s.endpoint=? AND h.active=1 AND h.revision=? AND s.native_id=?').get(recipient,config.harness_revision,config.native_session_id);
+       return !!(wake&&binding&&owner&&!this.store.paused(recipient)&&!this.store.attendance(recipient)&&this.store.pending(recipient));
+     });
+     const task=Promise.resolve().then(()=>this.notify(config,{recipient,signal:abort.signal,current})).catch(()=>({status:'uncertain'})).then(result=>{
+       const state=result.status==='superseded'?'superseded':['queued','submitted'].includes(result.status)?'queued':result.definitely_not_started===true?'not_dispatched':'uncertain';
        try{this.store.recordWake(p,{recipient,...reservation,result:state});}catch{/* A claim/relink may already have fenced this result. */}
-       return {status:result.status,receipt:'native dispatch only; target consumption requires a claim'};
+       return {status:result.status,...(result.route?{route:result.route}:{}),receipt:'native dispatch only; target consumption requires a claim'};
      }).finally(()=>this.active.delete(recipient));
      const active={abort,task};this.active.set(recipient,active);return active;
  }

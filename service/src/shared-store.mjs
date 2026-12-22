@@ -192,6 +192,11 @@ export class SharedStore extends Store {
    const reply=this.db.prepare('SELECT request_message_id FROM replies WHERE message_id=?').get(message.id);
    return {...message,...(request?{request_id:message.id,reply_to:request.reply_to}:{}),...(reply?{in_reply_to:reply.request_message_id}:{})};
  }));}
+ reminderAfterRelease(row){
+   const owner=this.db.prepare('SELECT h.config_json FROM harness_sessions s JOIN harnesses h ON h.id=s.harness WHERE s.endpoint=?').get(row.recipient);
+   if(!owner||JSON.parse(owner.config_json).type!=='codex')return null;
+   return this.now()+Math.min(300000,30000*2**Math.min(4,row.generation-1));
+ }
  reserveWake(p,args){return this.transaction(()=>super.reserveWake(p,args));}
  recordWake(p,args){return this.transaction(()=>super.recordWake(p,args));}
  pause(p,args){return this.transaction(()=>super.pause(p,args));}

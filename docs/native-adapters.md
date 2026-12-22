@@ -10,7 +10,7 @@ Native references: [Codex configuration](https://developers.openai.com/codex/con
 
 An **adapter** connects IHCP3K to an app's own commands. A **notification adapter** tells an existing session that a message is waiting. A **task worker** starts a separate, time-limited session to do explicitly requested work. **Retention** controls how long a worker's chat history is kept. An **endpoint revision** is a registration version used to reject outdated target mappings. See [terminology](terminology.md) for configuration terms.
 
-**v1.5.7; native coverage is listed in the validation report.** These adapters are used by the local stdio runtime. Docker/HTTP remains the separate v0.4 compatibility path.
+**v1.5.8; native coverage is listed in the validation report.** These adapters are used by the local stdio runtime. Docker/HTTP remains the separate v0.4 compatibility path.
 
 A request to an existing session and a new worker are different operations. `remote_prompt` sends durable mail; the configured adapter notifies the existing target. `worker` explicitly creates a separately owned session to do a bounded task. Delivery failure must not silently substitute a worker or resumed session.
 
@@ -28,7 +28,11 @@ The explicit `runtime.notifications` maps below remain available for legacy/manu
 
 For a Claude session with native background Bash tasks, the target can run `ihcp.mjs listen` as its own task. The non-AI wrapper renews attendance over bounded waits and exits on pending mail. The native task-completion event wakes that existing owner, which claims the inbox and handles it. It does not create a relay chat, require another registration, or install an OS service. A detached process launched elsewhere cannot supply a target-owned completion event. See the skill for re-arming and cleanup.
 
-Codex's inspected `queue` / `thread/queue/add` interfaces have no hidden-user-message option. Idle fallback remains the brief `[IHCP3K] New message.`. The app-server's per-client notification filtering does not hide user turns in the desktop, and raw history injection is not a supported substitute for a wake or an actual tool result. See the [app-server interface](https://learn.chatgpt.com/docs/app-server). Already queued notifications cannot be recalled.
+For registered Codex sessions IHCP3K checks the existing local server through the registered executable's `app-server proxy`. The runtime checks the reported Codex home, server version (0.174+ in the 0.x series) and exact thread UUID in `thread/loaded/list`. A discovery snapshot, CLI version on PATH or recent activity alone cannot establish this. The check uses up to two seconds within the notification budget. Set `quiet:false` on the operator's Codex notification template to use only the queue. Legacy individual endpoints default to the queue.
+
+For a loaded chat the runtime rechecks the reservation, binding, pause and attendance, then sends a fixed inbox observation via [`turn/start.toolOutput`](https://developers.openai.com/codex/app-server/) with empty user input. This can start an idle turn or steer a busy one. It carries no peer text, approvals, model settings or claim tokens. The host can display a tool entry. IHCP3K never injects history, creates a thread, starts a daemon or enables remote control for this.
+
+If the proxy is absent, incompatible or cannot find the loaded thread, the runtime falls back to the short `[IHCP3K] New message.` prompt. A confirmed unload before acceptance also permits fallback. An ambiguous turn submission or native denial prevents automatic replay. An existing claim or newly active wait can supersede either attempt. Already queued notifications cannot be recalled. An unloaded chat may need its normal native resume before it processes the queue.
 
 A listener holds at most a 120-second renewable lease, shortened to 15 seconds when it reports mail. Expiry restores ordinary notification eligibility if the owner fails to claim. Outstanding queued/uncertain notifications remain subject to normal reconciliation. Stop a listener before another wait/exchange in that inbox; overlapping receivers fail with `INBOX_ATTENDED`. Native permission prompts remain unchanged.
 
@@ -68,7 +72,7 @@ Illustrative Codex entry; replace all placeholders privately:
 }
 ```
 
-Codex uses `queue --thread ... --message ...` deterministically. It needs no model to send a notification. Record and verify the owning host/server, not just a UUID. `resume:true` is an explicit choice requiring validation of that server's unloaded-target behavior; successful exit with a warning is not proven delivery. A queue receipt establishes queuing only, never consumption or completion.
+The Codex fallback uses `queue --thread ... --message ...`. It needs no model to send a notification. Record and verify the owning host/server, not just a UUID. `resume:true` is an explicit choice requiring validation of that server's unloaded-target behavior; successful exit with a warning is not proven delivery. A queue receipt establishes queuing only, never consumption or completion.
 
 Claude uses `type:"claude-message"`, `verified:true`, `target:{"stable_id":"<verified identity>","native_hint":"<optional supporting hint>"}`, `persist:false`, an explicit model, `permissions:"read-only"` and bounded `max_turns`. It runs a throwaway `-p` worker allowed to use `Read,ListAgents,SendMessage`, with the adapter's strict MCP/hook/settings restrictions and no persistence. The exact combined **no-persist plus messaging** configuration must be validated on the installed CLI/desktop-engine versions before `verified:true` and enabling it. A successful worker result alone leaves target receipt unverified. Ordinary consumer chats are outside the verified Code-session route.
 

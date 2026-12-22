@@ -1,5 +1,13 @@
 # Validation
 
+## Version 1.5.8 quieter Codex delivery
+
+The pinned Docker release suite passed all 174 checks. All 25 Windows installer and updater checks also passed.
+
+On 2026-12-22 an isolated Windows Codex 0.179.0-alpha.5.1 app server with a temporary home, ephemeral thread and loopback mock model accepted two inbox observations through its actual WebSocket proxy. The first started the idle thread and the second arrived during the active turn. The native event stream showed one turn, two function-call outputs and zero user-message items. The mock model received both observations. The empty-server check returned no loaded target and made no model call.
+
+Tests exercise absent, older and wrong-home servers, pagination, an unload race, a receiver taking over, native denial, malformed or missing receipts, coalescing and the per-item reminder schedule. This evidence covers protocol delivery. Desktop presentation, live assistant action, Mac ownership of the control socket and automatic processing by a completely unloaded chat remain host-dependent.
+
 ## 1.3.0 one-off remote processing
 
 The release suite passed **160 checks**: 90 service, 16 legacy waiter, 32 CLI/help/resolver/listener/update, 13 legacy import and 9 installer. The official MCP SDK fixture covers the new operation and rejects foreign sources and unsupported permissions. Worker tests cover no target sessions, durable correlation, duplicate prevention, changed-input conflicts, revoked/denied peers, native defaults, read-only arguments, policy-probe failure and actual answer extraction. Existing timeout/cancellation/uncertainty and retention tests remain in place.

@@ -215,7 +215,8 @@ export class Store extends EventEmitter {
     requireThat(Number.isInteger(limit) && limit >= 1 && limit <= 20 && Number.isInteger(lease_s) && lease_s >= 1 && lease_s <= 300, 'INVALID_CLAIM');
     return this.transaction(() => {
       requireThat(!this.paused(recipient),'PAUSED');
-      const rows = this.db.prepare("SELECT * FROM messages WHERE recipient=? AND state='pending' ORDER BY created_at,id LIMIT ?").all(recipient,limit);
+      // A released item stays claimable, but must not crowd fresh mail out of a bounded batch.
+      const rows = this.db.prepare("SELECT * FROM messages WHERE recipient=? AND state='pending' ORDER BY CASE WHEN deadline>? THEN 1 ELSE 0 END,created_at,id LIMIT ?").all(recipient,this.now(),limit);
       if(rows.length)this.db.prepare("UPDATE wake_dispatch SET state='idle',generation=generation+1,token_hash=NULL,deadline=NULL,updated_at=? WHERE recipient=?").run(this.now(),recipient);
       return rows.map(row => {
         const token=randomUUID(), generation=row.generation+1, deadline=this.now()+lease_s*1000;
@@ -262,13 +263,16 @@ export class Store extends EventEmitter {
     requireThat(typeof args.work_started === 'boolean','INVALID_RELEASE');
     const result=this.transaction(() => {
       const row=this.owned(principal,args), state=args.work_started?'reconcile':'pending';
-      this.db.prepare('UPDATE messages SET state=?,deadline=NULL,token_hash=NULL WHERE id=?').run(state,row.id);
+      // Only a pending row uses deadline as a reminder time. A claim replaces it with its lease.
+      const reminder=state==='pending'?this.reminderAfterRelease(row):null;
+      this.db.prepare('UPDATE messages SET state=?,deadline=?,token_hash=NULL WHERE id=?').run(state,reminder,row.id);
       this.db.prepare('UPDATE outbox SET state=? WHERE message_id=?').run(state,row.id);
-      return {id:row.id,state,recipient:row.recipient};
+      return {id:row.id,state,recipient:row.recipient,...(reminder===null?{}:{reminder_at:new Date(reminder).toISOString()})};
     });
     this.emit('changed',result.recipient);
     return result;
   }
+  reminderAfterRelease() { return null; }
   pause(principal, {recipient,pause_id,paused}) {
     this.scope(principal,'admin',recipient);
     requireThat(typeof pause_id === 'string' && pause_id.length > 0 && pause_id.length <= 100 && typeof paused === 'boolean','INVALID_PAUSE');
@@ -318,6 +322,7 @@ export class Store extends EventEmitter {
       if(this.attendance(recipient))return {recipient,reserved:false,state:'receiver_attending'};
       const row=this.db.prepare('SELECT * FROM wake_dispatch WHERE recipient=?').get(recipient);
       if(!this.pending(recipient) || row && row.state!=='idle')return {recipient,reserved:false,state:row?.state??'idle'};
+      if(!this.db.prepare("SELECT 1 FROM messages WHERE recipient=? AND state='pending' AND (deadline IS NULL OR deadline<=?) LIMIT 1").get(recipient,this.now()))return {recipient,reserved:false,state:'reminder_deferred'};
       if(row?.detail==='not_dispatched'&&this.now()-row.updated_at<this.wakeGapMs)return {recipient,reserved:false,state:'retry_deferred'};
       const token=randomUUID(),generation=(row?.generation??0)+1,now=this.now();
       this.db.prepare("INSERT INTO wake_dispatch VALUES(?,?,'reserved',?,?,?,NULL) ON CONFLICT(recipient) DO UPDATE SET generation=excluded.generation,state=excluded.state,token_hash=excluded.token_hash,deadline=excluded.deadline,updated_at=excluded.updated_at,detail=NULL").run(recipient,generation,hash(token),now+60000,now);
@@ -326,13 +331,13 @@ export class Store extends EventEmitter {
   }
   recordWake(principal,{recipient,generation,dispatch_token,result}) {
     this.scope(principal,'wake',recipient);
-    requireThat(['queued','uncertain','not_dispatched'].includes(result),'INVALID_WAKE_RESULT');
+    requireThat(['queued','uncertain','not_dispatched','superseded'].includes(result),'INVALID_WAKE_RESULT');
     return this.transaction(()=>{
       const row=this.db.prepare('SELECT * FROM wake_dispatch WHERE recipient=?').get(recipient);
       requireThat(row && row.generation===generation && typeof dispatch_token==='string' && row.token_hash===hash(dispatch_token),'STALE_WAKE');
-      if(row.state===result||result==='not_dispatched'&&row.state==='idle'&&row.detail===result)return {recipient,state:result,duplicate:true};
+      if(row.state===result||row.state==='idle'&&row.detail===result)return {recipient,state:result,duplicate:true};
       requireThat(row.state==='reserved' && row.deadline>this.now(),'STALE_WAKE');
-      const retry=result==='not_dispatched';
+      const retry=result==='not_dispatched'||result==='superseded';
       this.db.prepare('UPDATE wake_dispatch SET state=?,deadline=NULL,updated_at=?,detail=? WHERE recipient=?').run(retry?'idle':result,this.now(),retry?result:null,recipient);
       return {recipient,state:result};
     });

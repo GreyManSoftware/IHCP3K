@@ -4,6 +4,7 @@ import {homedir} from 'node:os';
 import {readdirSync,lstatSync,readFileSync} from 'node:fs';
 import {buildCopilotAhpNotification, notifyCopilotAhp} from './copilot-ahp.mjs';
 import {codexWorkerPolicy,restrictedCodexArgs} from './codex-worker-policy.mjs';
+import {tryCodexInbox} from './codex-inbox.mjs';
 
 /**
  * Trust boundary: executable/config authority is local operator configuration or
@@ -108,6 +109,7 @@ export function buildNativeCommand(config, operation, input={}) {
     if (config.type === 'codex-queue') {
       if (!uuid(config.native_session_id)) return unsupported('exact_native_uuid_required');
       if (config.resume !== undefined && typeof config.resume !== 'boolean') return unsupported('invalid_resume');
+      if (config.quiet !== undefined && typeof config.quiet !== 'boolean') return unsupported('invalid_quiet');
       args = ['queue', '--thread', config.native_session_id, '--message', doorbell,
         ...(config.resume === true ? ['--resume'] : [])];
     } else if (config.type === 'claude-message') {
@@ -292,7 +294,7 @@ export async function runNativeWorker(config, {prompt, signal, spawnProcess,insp
   return {...result,requested_model:config.model??'native-default',working_folder:config.cwd,permissions:config.permissions};
 }
 
-export async function notifyNative(config, {recipient, signal, spawnProcess, createWebSocket, readTokenFile}={}) {
+export async function notifyNative(config, {recipient, signal, spawnProcess, createWebSocket, readTokenFile,current=()=>true}={}) {
   if (config?.type === 'copilot-ahp') return notifyCopilotAhp(config, {recipient, signal, createWebSocket, readTokenFile});
   if(config?.type==='claude-message'&&config.binding_mode==='session-file') {
     const file=claudeSessionBinding(config.target?.stable_id,config.sessions_directory);
@@ -301,6 +303,13 @@ export async function notifyNative(config, {recipient, signal, spawnProcess, cre
   }
   const command = buildNativeCommand(config, 'notify', {recipient});
   if (command.status !== 'ready') return {...command, definitely_not_started:true, exited:false, output:'', stderr:'', truncated:false};
+  if(config.type==='codex-queue'&&config.quiet===true){
+    const start=performance.now();
+    const quiet=await tryCodexInbox(command,config.native_session_id,{signal,spawnProcess,current});
+    if(quiet)return quiet;
+    if(signal?.aborted||!current())return {status:'superseded'};
+    command.timeout_ms=Math.max(1,command.timeout_ms-Math.ceil(performance.now()-start));
+  }
   const result = await execute(command, {signal, spawnProcess});
   if (result.definitely_not_started || result.reason==='aborted_before_spawn') return {...result,status:'not_dispatched',definitely_not_started:true};
   if (config.type === 'claude-message') return {...result, status:'uncertain',
@@ -310,7 +319,7 @@ export async function notifyNative(config, {recipient, signal, spawnProcess, cre
   const warnings = result.stderr.split(/\r?\n/).filter(line => line.trim());
   const queued = result.exited && result.exit_code === 0 && !result.termination_signal &&
     !result.reason && !result.truncated && receipt?.[2] === config.native_session_id && warnings.length === 0;
-  return {...result, status:queued ? 'queued' : 'uncertain', warnings,
+  return {...result, status:queued ? 'queued' : 'uncertain', route:'queue', warnings,
     ...(receipt?.[2] === config.native_session_id ? {queue_receipt:{message_id:receipt[1], native_session_id:receipt[2]}} : {}),
     target_receipt:null};
 }

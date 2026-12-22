@@ -82,7 +82,7 @@ export async function observeNativeProfile(config,previous,{
   });
   signal?.addEventListener('abort',abort,{once:true});
   if(signal?.aborted){abort();return;}
-  try{send({id:1,method:'initialize',params:{clientInfo:{name:'ihcp3k_profile',version:'1.5.7'}}});}
+  try{send({id:1,method:'initialize',params:{clientInfo:{name:'ihcp3k_profile',version:'1.5.8'}}});}
   catch{fail('NATIVE_PROFILE_WRITE_FAILED');}
  });
  return {...previous,native_version,observed_at,models,usage:usage??previous.usage,source:'Native --version, paginated read-only model/list and account/rateLimits/read',...(usage_error?{usage_error}:{})};

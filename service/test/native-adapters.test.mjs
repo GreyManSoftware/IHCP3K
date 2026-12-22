@@ -342,3 +342,68 @@ test('cleanup is native Codex only, explicit per action, exact UUID, and persist
   const warning = fake({stderr:'warning: cleanup incomplete'});
   assert.equal((await cleanupNativeWorker(config, {native_session_id:ID, action:'delete', spawnProcess:warning.spawnProcess})).status, 'uncertain');
 });
+import {Duplex,PassThrough} from 'node:stream';
+import {createServer} from 'node:http';
+import {WebSocketServer} from 'ws';
+
+test('Codex uses the loaded owner through a WebSocket proxy, with one safe queue fallback',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'ihcp-home-')),codexHome=join(home,'.codex');
+ mkdirSync(codexHome);
+ const old={HOME:process.env.HOME,USERPROFILE:process.env.USERPROFILE,CODEX_HOME:process.env.CODEX_HOME};
+ Object.assign(process.env,{HOME:home,USERPROFILE:home,CODEX_HOME:codexHome});
+ t.after(()=>{
+   for(const [k,v] of Object.entries(old))if(v===undefined)delete process.env[k];else process.env[k]=v;
+   rmSync(home,{recursive:true,force:true});
+ });
+ for(const [scenario,status,starts] of [
+   ['loaded','submitted',1],['unloaded','queued',0],['unsupported','queued',0],['missing','queued',0],
+   ['wrong-home','queued',0],['lost-receipt','uncertain',1],['denied','uncertain',1],
+   ['unloaded-race','queued',1],['attending','superseded',0],['claimed','superseded',0],
+   ['malformed','uncertain',1],['cursor-loop','queued',0]
+ ]){
+   const fallback=fake({stdout:receipt}),packets=[];
+   let proxies=0;
+   const spawnProcess=(exe,args,options)=>{
+     if(args[0]==='queue')return fallback.spawnProcess(exe,args,options);
+     proxies++;
+     if(scenario==='missing')throw Error('no socket');
+     const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough()});
+     const http=createServer(),server=new WebSocketServer({server:http});
+     const transport=Duplex.from({readable:child.stdin,writable:child.stdout});
+     transport.on('error',()=>{});
+     child.kill=()=>{transport.destroy();server.close();http.close();};
+     server.on('connection',ws=>{
+       ws.on('error',()=>{});
+       ws.on('message',data=>{
+         const m=JSON.parse(data);packets.push(m);
+         const reply=result=>ws.send(JSON.stringify({id:m.id,result}));
+         if(m.method==='initialize')return reply({userAgent:scenario==='unsupported'?'codex_cli_rs/0.173.0':'codex_cli_rs/0.180.0-alpha.5 (test)',codexHome:scenario==='wrong-home'?home:codexHome});
+         if(m.method==='initialized')return;
+         if(m.method==='thread/loaded/list'){
+           if(!m.params.cursor||scenario==='cursor-loop')return reply({data:[OTHER],nextCursor:'two'});
+           return reply({data:['unloaded','claimed'].includes(scenario)?[OTHER]:[ID],nextCursor:null});
+         }
+         assert.equal(m.method,'turn/start');
+         if(scenario==='lost-receipt')return ws.terminate();
+         if(scenario==='malformed')return reply({});
+         if(['denied','unloaded-race'].includes(scenario))return ws.send(JSON.stringify({id:m.id,error:{code:-32600,message:scenario==='denied'?'permission denied':'thread not found: '+ID}}));
+         reply({turn:{id:OTHER,status:'inProgress'}});
+       });
+     });
+     http.emit('connection',transport);
+     return child;
+   };
+   const result=await notifyNative({...queue,quiet:true},{recipient:'test-inbox',spawnProcess,current:()=>!['attending','claimed'].includes(scenario)});
+   assert.equal(result.status,status,scenario);
+   assert.equal(proxies,1);
+   assert.equal(fallback.calls.length,status==='queued'?1:0,scenario);
+   const turns=packets.filter(p=>p.method==='turn/start');
+   assert.equal(turns.length,starts,scenario);
+   if(starts){
+     const {threadId,input,toolOutput,...extra}=turns[0].params;
+     assert.deepEqual([threadId,input,extra],[ID,[],{}]);
+     assert.equal(toolOutput.kind,'toolResult');
+     assert.match(toolOutput.output,/session\.claim/);
+   }
+ }
+});

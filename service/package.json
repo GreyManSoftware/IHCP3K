@@ -1,6 +1,6 @@
 {
   "name": "harness-coordination-service",
-  "version": "1.5.7",
+  "version": "1.5.8",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
+    "ws": "8.23.4",
     "zod": "4.6.7"
   }
 }

@@ -65,6 +65,24 @@ test('quiet listener owns a renewable lease, never claims, and restores notifica
  assert.equal(ready.status,'pending');assert.equal(ready.pending_count,1);assert.equal(store.pending(recipient),1);
  assert.equal(store.attendance(recipient).deadline,now+15000);
  now+=15001;assert.equal(store.reserveWake(p,{recipient}).reserved,true);
+ assert.equal(r.notificationFor(recipient).quiet,true);
+ const claim=async()=> (await r.invoke(a,'claim',{session_id:'a1',limit:1})).messages[0];
+ const release=({id,generation,claim_token})=>r.invoke(a,'release',{session_id:'a1',id,generation,claim_token,work_started:false});
+ const original=await claim();
+ for(const seconds of [30,60,120,240,300,300]){
+   const reminder=await release(seconds===30?original:await claim());
+   assert.equal(Date.parse(reminder.reminder_at),now+seconds*1000);
+   now+=seconds*1000-1;
+   assert.equal(store.reserveWake(p,{recipient}).state,'reminder_deferred');
+   now++;
+   assert.equal(store.reserveWake(p,{recipient}).reserved,true);
+ }
+ await release(await claim());
+ const fresh=await r.invoke(b,'send',{session_id:'b1',recipient,body:'fresh',idempotency_key:'fresh'});
+ assert.equal(store.reserveWake(p,{recipient}).reserved,true);
+ assert.equal((await claim()).id,fresh.id);
+ assert.equal(store.reserveWake(p,{recipient}).state,'reminder_deferred');
+ assert.equal((await claim()).id,original.id);
 });
 
 test('quiet waits release attendance after cancellation, pause, invalid requests and revocation',async t=>{

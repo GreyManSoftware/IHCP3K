@@ -56,6 +56,15 @@ test('notification reservations coalesce and respect attendance and endpoint rev
  const other=new Notifications(s,{a:{endpoint_revision:1}},async()=>{sends++;return {status:'queued'};},()=>({status:'ready'}));
  s.send(p,{recipient:'a',body:'mail',idempotency_key:'mail'});const attended=s.attend(p,{recipient:'a',handler_id:'read'});
  await notification.tick();assert.equal(sends,0);s.unattend(p,{recipient:'a',attendance_token:attended.attendance_token});
+ const race=new Notifications(s,{a:{endpoint_revision:1}},async(_,{current})=>{
+   assert.ok(current());
+   const receiver=s.attend(p,{recipient:'a',handler_id:'reader'});
+   assert.equal(current(),false);
+   s.unattend(p,receiver);
+   return {status:'superseded'};
+ },()=>({status:'ready'}));
+ assert.equal((await race.dispatch('a')).status,'superseded');
+ await race.stop();
  const dispatched=notification.dispatch('a');await other.tick();assert.equal((await dispatched).status,'queued');
  assert.equal(sends,1);await notification.tick();assert.equal(sends,1);
  s.claim(p,{recipient:'a',handler_id:'reader'});s.send(p,{recipient:'a',body:'new',idempotency_key:'new'});
