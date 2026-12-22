@@ -106,14 +106,21 @@ test('quiet waits release attendance after cancellation, pause, invalid requests
 test('one harness grant discovers existing and later sessions; stable IDs survive refresh and absent sessions are disabled',async t=>{
  const {store,r,inventory,register,a}=fixture(t);
  assert.equal(register('alpha').reused,true);
- assert.equal((await r.discover(a)).harnesses.find(h=>h.harness==='alpha').sessions.length,2);
+ inventory.alpha[0].model='example-6.3-variant';
+ Object.assign(inventory.alpha[1],{model:'example-6-variant',reasoning_effort:'high'});
+ const first=(await r.discover(a)).harnesses.find(h=>h.harness==='alpha').sessions;
+ assert.deepEqual(first.map(s=>[s.model,s.reasoning_effort]),[['example-6.3-variant',null],['example-6-variant','high']]);
  assert.equal(store.db.prepare('SELECT count(*) n FROM credentials').get().n,0);
  const configured=JSON.parse(store.db.prepare('SELECT config_json FROM harnesses WHERE id=?').get('alpha').config_json);assert.deepEqual(configured.notification,{enabled:true,type:'codex-queue'});
  assert.equal(r.notificationFor(sessionAddress('alpha','a1')).native_session_id,'a1');
  for(const notification of [undefined,{enabled:false,type:'claude-message'},{enabled:true,type:'claude-message',verified:false,model:'test'}])assert.throws(()=>r.register(admin,{harness:'claude',credential:'c'.repeat(43),discovery:{type:'claude',executable:'/native/claude',cwd:'/alpha'},profile,notification}),/NOTIFICATION/);
- inventory.alpha=[row('a2'),row('a3')];await r.discover(a,{force:true});
+ inventory.alpha=[row('a2'),{...row('a3'),model:'example-6.3-variant',reasoning_effort:'xhigh'}];await r.discover(a,{force:true});
  assert.equal(store.db.prepare('SELECT active FROM endpoints WHERE id=?').get(sessionAddress('alpha','a1')).active,0);
- assert.deepEqual((await r.discover(a)).harnesses.find(h=>h.harness==='alpha').sessions.map(s=>s.native_id),['a2','a3']);
+ const updated=(await r.discover(a)).harnesses.find(h=>h.harness==='alpha').sessions;
+ assert.deepEqual(updated.map(s=>[s.native_id,s.model,s.reasoning_effort]),[['a2',null,null],['a3','example-6.3-variant','xhigh']]);
+ assert.equal(updated[0].endpoint,first[1].endpoint);
+ const saved=JSON.parse(store.db.prepare('SELECT binding_json FROM endpoints WHERE id=?').get(updated[1].endpoint).binding_json);
+ assert.deepEqual([saved.model,saved.reasoning_effort],[updated[1].model,updated[1].reasoning_effort]);
  assert.throws(()=>register('alpha',['beta'],'z'.repeat(43)),/HARNESS_ALREADY_REGISTERED/);
  assert.throws(()=>r.register(admin,{harness:'collision',credential:'a'.repeat(43),discovery:{type:'codex',executable:'/native/codex',cwd:'/alpha'},profile,peers:[]}),/CREDENTIAL_ALREADY_USED/);
 });

@@ -1,5 +1,11 @@
 # Validation
 
+## Version 1.5.9 session model and reasoning effort
+
+The pinned Docker suite passed all 174 checks. The existing discovery, registry and MCP tests cover distinct model variants, effort, absent or malformed metadata, saved settings on unloaded chats, replacement of stale values, and the fields a peer receives. Catalogue display names remain separate from model IDs.
+
+A read-only Windows Codex 0.179.0-alpha.5.1 inventory was processed in an isolated in-memory database. All 239 sessions reported a model, 230 reported effort and nine had null effort. Each returned pair matched its stored observation. The inventory reported these sessions as `notLoaded`, so this verifies saved configuration only. No Mac session or individual turn was verified.
+
 ## Version 1.5.8 quieter Codex delivery
 
 The pinned Docker release suite passed all 174 checks. All 25 Windows installer and updater checks also passed.

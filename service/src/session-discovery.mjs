@@ -18,7 +18,11 @@ export function normalizeSessions(type,rows,max=10000){
   const id=type==='codex'?r.id:r.sessionId;
   check(typeof id==='string'&&id.length>0&&id.length<=256&&!/[\x00-\x1f]/.test(id)&&!seen.has(id),'INVALID_SESSION_ID');seen.add(id);
   check(r.archived!==true,'ARCHIVED_SESSION_IN_INVENTORY');
-  return {native_id:id,label:typeof r.name==='string'&&r.name.trim()?r.name.slice(0,200):id,
+  // A catalogue default or provider name cannot identify a particular thread's model.
+  const model=typeof r.model==='string'&&r.model.length<=200&&/^[^\s\x00-\x1f\x7f]+$/.test(r.model)?r.model:null;
+  const effort=r.reasoningEffort;
+  const reasoning_effort=typeof effort==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(effort)?effort:null;
+  return {native_id:id,model,reasoning_effort,label:typeof r.name==='string'&&r.name.trim()?r.name.slice(0,200):id,
    cwd:typeof r.cwd==='string'?r.cwd.slice(0,4096):null,
    state:typeof r.status==='string'?r.status:typeof r.status?.type==='string'?r.status.type:'unknown'};
  });
@@ -78,7 +82,7 @@ export function discoverSessions(config,{spawnProcess=spawn,signal}={}){
    catch(e){reject(e instanceof ServiceError?e:new ServiceError('DISCOVERY_INVALID_OUTPUT'));}
   });
   if(signal?.aborted){abort();return;}
-  try{if(c.type==='codex')send({id:1,method:'initialize',params:{clientInfo:{name:'ihcp3k_discovery',version:'1.5.8'}}});else child.stdin.end();}
+  try{if(c.type==='codex')send({id:1,method:'initialize',params:{clientInfo:{name:'ihcp3k_discovery',version:'1.5.9'}}});else child.stdin.end();}
   catch{finishError('DISCOVERY_WRITE_FAILED');}
  });
 }

@@ -13,9 +13,14 @@ function processFixture(respond,{code=0}={}){
  return {process,calls};
 }
 test('Codex inventories every page through read-only methods and drops previews',async()=>{
- const {process,calls}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'one',name:'First',preview:'private message',status:{type:'notLoaded'}}],nextCursor:'page2'}}:req.id===3?{id:3,result:{data:[{id:'two',name:'Second'}],nextCursor:null}}:null);
+ const {process,calls}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'one',name:'First',model:'example-6.3-variant',reasoningEffort:'high',preview:'private message',status:{type:'notLoaded'}}],nextCursor:'page2'}}:req.id===3?{id:3,result:{data:[{id:'two',name:'Second',modelProvider:'example'}],nextCursor:null}}:null);
  const result=await discoverSessions(config,{spawnProcess:(exe,args,options)=>{assert.equal(exe,config.executable);assert.deepEqual(args,['app-server','--stdio']);assert.equal(options.shell,false);assert.equal(options.windowsHide,true);return process;}});
  assert.deepEqual(result.map(s=>s.native_id),['one','two']);assert.equal(JSON.stringify(result).includes('private message'),false);
+ assert.deepEqual(result.map(s=>[s.model,s.reasoning_effort]),[['example-6.3-variant','high'],[null,null]]);
+ assert.equal(result[0].state,'notLoaded');
+ for(const reasoningEffort of [null,{},'','fake\neffort','x'.repeat(65)])assert.equal(normalizeSessions('codex',[{id:'one',reasoningEffort}])[0].reasoning_effort,null);
+ assert.equal(normalizeSessions('codex',[{id:'one',model:null,reasoningEffort:'ultra'}])[0].reasoning_effort,'ultra');
+ for(const model of [null,{},'','fake\nid','x'.repeat(201)])assert.equal(normalizeSessions('codex',[{id:'one',model}])[0].model,null);
  assert.deepEqual(calls.map(c=>c.method),['initialize','initialized','thread/list','thread/list']);assert.equal(calls[2].params.useStateDbOnly,true);assert.equal(calls[2].params.archived,false);
 });
 test('Claude uses only agents --json and validates unique session IDs',async()=>{
@@ -46,12 +51,13 @@ test('operator-pinned Windows package survives versioned paths without PATH fall
 
 test('native profile reads version, paginated catalogue and window usage only, keeping models when usage fails',async()=>{
  const limits={rateLimitsByLimitId:{codex:{limitId:'codex',primary:{usedPercent:17,windowDurationMins:10080,resetsAt:1796888632},secondary:{usedPercent:140,windowDurationMins:300,resetsAt:null},credits:{balance:'330'}}},accountId:'private-account',rateLimitResetCredits:{credits:[{id:'private-credit'}]}};
- const {process,calls}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'model-a'}],nextCursor:'next'}}:req.id===3?{id:3,result:{data:[{id:'model-b'}],nextCursor:null}}:req.id===4?{id:4,result:limits}:null);
+ const {process,calls}=processFixture(req=>req.id===1?{id:1,result:{}}:req.id===2?{id:2,result:{data:[{id:'model-a',displayName:'Example 6.3 Variant'}],nextCursor:'next'}}:req.id===3?{id:3,result:{data:[{id:'model-b'}],nextCursor:null}}:req.id===4?{id:4,result:limits}:null);
  const previous={models:[],usage:[{observed_at:'2020-01-01T00:00:00Z'}]};
  const run=(spawnProcess,extra={})=>observeNativeProfile({...config,...extra},previous,{spawnProcess,runVersion:()=>({status:0,stdout:'codex 2'}),now:()=> '2026-01-01T00:00:00Z'});
  const next=await run(()=>process);
  assert.deepEqual(calls.map(c=>c.method),['initialize','initialized','model/list','model/list','account/rateLimits/read']);
  assert.deepEqual(next.models.map(m=>m.id),['model-a','model-b']);assert.equal(next.native_version,'codex 2');assert.equal(next.usage_error,undefined);
+ assert.deepEqual(next.models.map(m=>m.display_name),['Example 6.3 Variant',undefined]);
  assert.deepEqual(next.usage,[
   {pool:'codex',window:'10080 minutes',source:'Native account/rateLimits/read',observed_at:'2026-01-01T00:00:00Z',percent_used:17,resets_at:'2026-12-10T07:43:52.000Z'},
   {pool:'codex',window:'300 minutes',source:'Native account/rateLimits/read',observed_at:'2026-01-01T00:00:00Z',percent_used:100,resets_at:null}]);

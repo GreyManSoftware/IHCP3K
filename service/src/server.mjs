@@ -87,14 +87,14 @@ function equal(a,b) { const aa=Buffer.from(a),bb=Buffer.from(b);return aa.length
 function reject(res,code,error) { res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify({error})); }
 
 export function createToolServer(store,directory,principal,abort=new AbortController(),resolvePrincipal=()=>principal){
-    const version='1.5.8';
+    const version='1.5.9';
     const server=new McpServer({name:'ihcp3k',version});
     if(store.harnesses)for(const [name,inputSchema] of Object.entries(harnessSchemas)){
       if(name.startsWith('session.worker_')&&!store.workers)continue;
       const permitted=['harness.register','harness.configure','harness.configuration'].includes(name)?principal.permissions.includes('registry'):principal.permissions.includes('harness');
       if(!permitted)continue;
       const description=name==='harness.discover'
-        ? 'List permitted native sessions and model availability. Claude lists loaded sessions only. For an authorized send to an absent named Claude Desktop chat, use the IHCP3K resolve command in a host PTY.'
+        ? 'List permitted sessions and available models. For a chat’s configuration use its model and reasoning_effort. Codex notLoaded reports last saved settings. Null means unknown or unset. Claude lists loaded sessions only. For an authorized send to an absent named Claude Desktop chat, use the IHCP3K resolve command in a host PTY.'
         : `IHCP3K ${name}; session_id is the exact source native session ID, never a title`;
       server.registerTool(name,{description,inputSchema},async(args,extra)=>{
         try{

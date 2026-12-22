@@ -11,7 +11,7 @@ const profile={label:'Test',source:'fixture',observed_at:new Date().toISOString(
 test('one harness MCP configuration serves separate sessions; revocation applies to an already connected client',async t=>{
  const store=new SharedStore(':memory:',{recipients:['bootstrap']});t.after(()=>store.close());
  store.workers=new WorkerManager(store,{reader:{enabled:true,type:'codex-worker',allow_harnesses:['alpha'],persist:false,timeout_ms:1000}},{preflight:()=>({status:'ready'}),run:async()=>({status:'completed',exited:true,output:'reviewed'})});t.after(()=>store.workers.stop());
- const r=store.harnesses;r.discoverNative=async c=>[{native_id:c.cwd.slice(1)+'-1',label:'Example',cwd:'/test',state:'idle'},{native_id:c.cwd.slice(1)+'-2',label:'Other',cwd:'/test',state:'idle'}];
+ const r=store.harnesses;r.discoverNative=async c=>[{native_id:c.cwd.slice(1)+'-1',label:'Example',cwd:'/test',state:'notLoaded',model:'example-6.3-variant',reasoning_effort:'high'},{native_id:c.cwd.slice(1)+'-2',label:'Other',cwd:'/test',state:'idle'}];
  const clients=[];
  for(const id of ['alpha','beta']){
   const secret=id[0].repeat(43);r.register({id:'admin',permissions:['registry']},{harness:id,credential:secret,discovery:{type:'codex',executable:'/native/codex',cwd:'/'+id},profile});
@@ -27,7 +27,11 @@ test('one harness MCP configuration serves separate sessions; revocation applies
  for(const change of [{allow_new_session:false},{permissions:'workspace-write'}])assert.equal((await a.callTool({name:'session.remote_prompt',arguments:{session_id:'alpha-1',harness:'beta',prompt:'no',allow_new_session:true,idempotency_key:'denied',...change}})).isError,true);
  const {tools}=await a.listTools();const names=tools.map(x=>x.name);assert.ok(names.includes('harness.discover'));assert.ok(names.includes('session.request'));assert.ok(!names.includes('harness.register'));assert.ok(!names.includes('harness.configure'));assert.ok(!names.includes('harness.configuration'));assert.ok(!names.includes('mail.claim'));
  assert.match(tools.find(x=>x.name==='harness.discover').description,/Claude lists loaded sessions only.*resolve.*host PTY/);
- assert.equal((await call(a,'harness.discover')).harnesses.length,2);
+ const {harnesses}=await call(a,'harness.discover');
+ assert.equal(harnesses.length,2);
+ const session=harnesses.find(h=>h.harness==='beta').sessions.find(s=>s.native_id==='beta-1');
+ assert.deepEqual([session.model,session.reasoning_effort,session.state],['example-6.3-variant','high','notLoaded']);
+ assert.equal('binding_json' in session,false);
  const health=await call(a,'harness.health');assert.equal(health.version,a.getServerVersion().version);assert.equal(health.schema_version,6);assert.equal(health.instance_id,store.instanceId);
  const operator={id:'admin',permissions:['registry']},adminServer=createToolServer(store,store.directory,operator);
  const adminClient=new Client({name:'operator-test',version:'1'});const [opA,opB]=InMemoryTransport.createLinkedPair();await adminServer.connect(opA);await adminClient.connect(opB);t.after(async()=>{await adminClient.close();await adminServer.close();});

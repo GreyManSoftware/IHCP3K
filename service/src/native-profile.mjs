@@ -61,7 +61,9 @@ export async function observeNativeProfile(config,previous,{
       if(!Array.isArray(m.result?.data))throw new ServiceError('NATIVE_PROFILE_INVALID_MODELS');
       for(const row of m.result.data){
        if(typeof row?.id!=='string'||!row.id||row.id.length>200||ids.has(row.id))throw new ServiceError('NATIVE_PROFILE_INVALID_MODELS');
-       ids.add(row.id);models.push({id:row.id,access:'available',source:'Native model/list at '+observed_at});
+       const display=row.displayName;
+       const named=typeof display==='string'&&display.trim()&&display.length<=200&&!/[\x00-\x1f\x7f]/.test(display);
+       ids.add(row.id);models.push({id:row.id,...(named?{display_name:display}:{}),access:'available',source:'Native model/list at '+observed_at});
       }
       if(models.length>200)throw new ServiceError('NATIVE_PROFILE_MODEL_LIMIT');
       cursor=m.result.nextCursor;
@@ -82,7 +84,7 @@ export async function observeNativeProfile(config,previous,{
   });
   signal?.addEventListener('abort',abort,{once:true});
   if(signal?.aborted){abort();return;}
-  try{send({id:1,method:'initialize',params:{clientInfo:{name:'ihcp3k_profile',version:'1.5.8'}}});}
+  try{send({id:1,method:'initialize',params:{clientInfo:{name:'ihcp3k_profile',version:'1.5.9'}}});}
   catch{fail('NATIVE_PROFILE_WRITE_FAILED');}
  });
  return {...previous,native_version,observed_at,models,usage:usage??previous.usage,source:'Native --version, paginated read-only model/list and account/rateLimits/read',...(usage_error?{usage_error}:{})};

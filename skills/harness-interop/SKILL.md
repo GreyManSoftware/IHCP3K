@@ -5,7 +5,7 @@ description: Set up, update, register, unregister or inspect IHCP3K; discover co
 
 # Harness interop
 
-Use IHCP3K **1.5.8**, local MCP tools and the shared private SQLite runtime chosen by the user. A harness is an agent application/account installation. Register the harness once; do not enrol each session. Read [agent setup](../../AGENT_SETUP.md) before installation and [usage](../../docs/usage.md) for invocation examples.
+Use IHCP3K **1.5.9**, local MCP tools and the shared private SQLite runtime chosen by the user. A harness is an agent application/account installation. Register the harness once; do not enrol each session. Read [agent setup](../../AGENT_SETUP.md) before installation and [usage](../../docs/usage.md) for invocation examples.
 
 ## Choose the communication route
 
@@ -32,6 +32,8 @@ Inspect every returned connection result. `reload_requested` is not proof of nat
 If the updater refuses local edits, an occupied update lock, active workers, unsupported schema/layout or native configuration, inspect that exact condition; preserve data and user changes. Do not bypass integrity checks or repeatedly retry an uncertain mutation. Re-running a completed update rechecks health/connections without copying files or re-registering. Interrupted owned transactions recover on the next update attempt. Update reports and backups are private; do not show credentials or verbose receipts.
 
 Codex model listings refresh automatically on discovery after an executable change or cache expiry, including removals. Show the last complete list as stale when the native query fails. `harness.health` in 1.5+ includes both loaded and installed runtime versions; check both before requesting a reconnect. Do not re-register for app or model updates.
+
+When asked which model and effort a chat uses, check `harness.discover` with `force:true` and match the exact host, harness and native ID or endpoint. Report the session's `model` and `reasoning_effort`, preserving version and variant. Include a catalogue `display_name` only for an exact ID match. Describe Codex `notLoaded` values as last saved settings. Flag stale scans. Treat missing fields as unknown or unset. Never infer them from the harness default, catalogue, family name or a model's self-description. These settings cannot prove which model executed a particular turn.
 
 ## Register the harness once
 

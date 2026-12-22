@@ -114,7 +114,8 @@ export class HarnessRegistry{
       const endpoint=sessionAddress(harness,s.native_id);seen.add(endpoint);
       const previous=this.db.prepare('SELECT harness FROM endpoints WHERE id=?').get(endpoint);check(!previous||previous.harness===harness,'SESSION_ID_COLLISION');
       if(!previous)checkAdmission(this.store,'endpoints',RETENTION.maxEndpoints);
-      const binding=JSON.stringify({native_session_id:s.native_id,harness,discovered:true});
+      const binding=JSON.stringify({native_session_id:s.native_id,harness,discovered:true,
+       model:s.model??null,reasoning_effort:s.reasoning_effort??null});
       this.db.prepare('INSERT INTO endpoints VALUES(?,?,1,1,?,?,?) ON CONFLICT(id) DO UPDATE SET active=1,profile_json=excluded.profile_json,binding_json=excluded.binding_json,last_seen=excluded.last_seen').run(endpoint,harness,row.profile_json,binding,now);
       this.db.prepare('INSERT INTO harness_sessions VALUES(?,?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET label=excluded.label,cwd=excluded.cwd,state=excluded.state,seen_at=excluded.seen_at').run(endpoint,harness,s.native_id,s.label.slice(0,200),s.cwd??null,s.state,now);
       this.store.recipients.add(endpoint);
@@ -151,7 +152,11 @@ export class HarnessRegistry{
     session_listing:{scope:'loaded_only',missing_named_chat:'Use the IHCP3K resolve command in a host PTY for an authorized send to an existing Claude Desktop chat. Resolution can open a suspended chat.'}
    }:{model_catalogue:this.catalogue.status(current),usage_reading:this.catalogue.usageStatus(current)};
    observations.push({harness:r.id,type,profile:this.catalogue.profile(current),...listing,last_scan:current.last_scan?new Date(current.last_scan).toISOString():null,error:current.last_error,stale:!!current.last_error||current.last_scan===null||this.store.now()-current.last_scan>30000,
-    sessions:this.db.prepare('SELECT s.endpoint,s.native_id,s.label,s.cwd,s.state FROM harness_sessions s JOIN endpoints e ON e.id=s.endpoint WHERE s.harness=? AND e.active=1 ORDER BY s.label,s.endpoint').all(r.id)});
+    sessions:this.db.prepare(`SELECT s.endpoint,s.native_id,s.label,s.cwd,s.state,
+      json_extract(e.binding_json,'$.model') AS model,
+      json_extract(e.binding_json,'$.reasoning_effort') AS reasoning_effort
+      FROM harness_sessions s JOIN endpoints e ON e.id=s.endpoint
+      WHERE s.harness=? AND e.active=1 ORDER BY s.label,s.endpoint`).all(r.id)});
   }
   return {harnesses:observations};
  }

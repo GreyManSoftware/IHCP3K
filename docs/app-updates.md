@@ -1,6 +1,6 @@
 # Native application updates
 
-## App updates and retained inboxes (1.5.8)
+## App updates and retained inboxes (1.5.9)
 
 The operator can update discovery and the public profile without unlinking the harness:
 
