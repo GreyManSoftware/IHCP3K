@@ -19,7 +19,8 @@ export class Notifications {
      if(preflight.status!=='ready')return {status:'unsupported',reason:preflight.reason};
      const p={id:'runtime-wake',permissions:['wake'],scopes:{wake:[recipient]}};
      let reservation;try{reservation=this.store.reserveWake(p,{recipient});}catch{return {status:'unavailable'};}
-     if(!reservation.reserved)return {status:reservation.state};
+     if(!reservation.reserved)return {status:reservation.state,
+       ...(reservation.state==='uncertain'?{reason:'prior_notification_unconfirmed'}:{})};
      const abort=new AbortController();
      // A different process can attend, claim, pause or relink during the proxy handshake.
      const current=()=>this.store.transaction(()=>{
@@ -31,7 +32,8 @@ export class Notifications {
      const task=Promise.resolve().then(()=>this.notify(config,{recipient,signal:abort.signal,current})).catch(()=>({status:'uncertain'})).then(result=>{
        const state=result.status==='superseded'?'superseded':['queued','submitted'].includes(result.status)?'queued':result.definitely_not_started===true?'not_dispatched':'uncertain';
        try{this.store.recordWake(p,{recipient,...reservation,result:state});}catch{/* A claim/relink may already have fenced this result. */}
-       return {status:result.status,...(result.route?{route:result.route}:{}),receipt:'native dispatch only; target consumption requires a claim'};
+       const reason=['claude_login_required','claude_auth_unavailable','native_session_binding_unavailable'].includes(result.reason)?result.reason:null;
+       return {status:result.status,...(reason?{reason}:{}),...(result.route?{route:result.route}:{}),receipt:'native dispatch only; target consumption requires a claim'};
      }).finally(()=>this.active.delete(recipient));
      const active={abort,task};this.active.set(recipient,active);return active;
  }

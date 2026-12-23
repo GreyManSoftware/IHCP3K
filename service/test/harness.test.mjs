@@ -135,6 +135,10 @@ test('Claude session discovery describes loaded-only coverage on empty and popul
   assert.equal(claude.stale,false);assert.equal(claude.error,null);
   assert.deepEqual(claude.sessions.map(s=>s.native_id),sessions.map(s=>s.native_id));
   assert.equal(claude.session_listing.scope,'loaded_only');
+  if(sessions.length){
+   const binding=r.notificationFor(sessionAddress('claude','c1'));
+   assert.equal(binding.native_session_id,'c1');assert.equal(binding.harness_revision,1);
+  }
   assert.match(claude.session_listing.missing_named_chat,/authorized send.*existing Claude Desktop chat/);
   assert.match(claude.session_listing.missing_named_chat,/resolve.*host PTY/);
   assert.equal(harnesses.find(h=>h.harness==='alpha').session_listing,undefined);

@@ -1,6 +1,6 @@
 # Agent setup and operation
 
-Install **IHCP3K 1.5.9** by registering each harness once. A harness is an agent application and its local account/profile, such as this Codex installation. Native sessions are discovered automatically; do not ask users to enrol every chat.
+Install **IHCP3K 1.5.10** by registering each harness once. A harness is an agent application and its local account/profile, such as this Codex installation. Native sessions are discovered automatically; do not ask users to enrol every chat.
 
 ## First install
 
@@ -30,6 +30,8 @@ The supported automatic discovery adapters are:
 - **Codex:** `codex app-server --stdio`, using read-only `thread/list` with pagination, non-archived threads and state-database-only metadata. It does not read message history or start/resume a thread. Status comes from this inventory connection and is not proof of the desktop session's live status. A deliberately configured `transport:"proxy"` uses the running app-server proxy; there is no silent fallback between routes.
 - **Claude:** `claude agents --json`, listing the interactive/background sessions exposed by that installed CLI. Closed historical chats not exposed by this command are not invented or inferred from transcript files.
 - **Other harnesses:** automatic discovery is not yet implemented. Report the missing adapter; do not present manual per-session registration as a successful harness-wide install. Copilot's earlier experimental notification code does not establish discovery support.
+
+Check the registered Claude CLI with `claude auth status` before validating notifications. Inspect only `loggedIn` and `authMethod`. A session listing can work while signed out. If necessary, have the user run `claude auth login` with their Desktop account. See [sign-in and pending notifications](docs/native-adapters.md#claude-sign-in-and-pending-notifications).
 
 For a named Claude Desktop chat absent from live discovery, run the skill’s `resolve` workflow with a host-provided PTY. It automatically opens an exact existing non-archived local chat through the registered CLI, verifies discovery, then sends the request. If metadata cannot identify the target, an existing desktop chat can perform native lookup/wake; with none running, the resolver can first open one verified existing local chat. No designated PA or new persistent relay is needed. Do not ask the user to open a chat or run commands when these supported routes are available. See [native adapters](docs/native-adapters.md#unloaded-claude-desktop-targets).
 

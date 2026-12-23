@@ -1,5 +1,11 @@
 # Validation
 
+## Version 1.5.10 Claude notification recovery
+
+All 174 checks passed in the pinned Docker suite. Fixtures cover a signed-out CLI, unavailable or unexpected account information, a changed chat binding, successful sign-in with the same desktop request key, retry delay and suppression of duplicate alerts after an uncertain launch.
+
+On Windows, all 16 target-resolution checks passed. A dry run against the registered Claude CLI while signed out returned `claude_login_required`. It ran only `auth status`. This check did not exercise authenticated delivery or prove that a recipient read a message.
+
 ## Version 1.5.9 session model and reasoning effort
 
 The pinned Docker suite passed all 174 checks. The existing discovery, registry and MCP tests cover distinct model variants, effort, absent or malformed metadata, saved settings on unloaded chats, replacement of stale values, and the fields a peer receives. Catalogue display names remain separate from model IDs.

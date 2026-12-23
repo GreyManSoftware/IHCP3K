@@ -10,7 +10,7 @@ Native references: [Codex configuration](https://developers.openai.com/codex/con
 
 An **adapter** connects IHCP3K to an app's own commands. A **notification adapter** tells an existing session that a message is waiting. A **task worker** starts a separate, time-limited session to do explicitly requested work. **Retention** controls how long a worker's chat history is kept. An **endpoint revision** is a registration version used to reject outdated target mappings. See [terminology](terminology.md) for configuration terms.
 
-**v1.5.9; native coverage is listed in the validation report.** These adapters are used by the local stdio runtime. Docker/HTTP remains the separate v0.4 compatibility path.
+**v1.5.10; native coverage is listed in the validation report.** These adapters are used by the local stdio runtime. Docker/HTTP remains the separate v0.4 compatibility path.
 
 A request to an existing session and a new worker are different operations. `remote_prompt` sends durable mail; the configured adapter notifies the existing target. `worker` explicitly creates a separately owned session to do a bounded task. Delivery failure must not silently substitute a worker or resumed session.
 
@@ -83,6 +83,14 @@ For current Claude harness registration, set `binding_mode:"session-file"`. The 
 Use an identifier the installed native listing actually exposes. In the Windows rehearsal, `ListAgents` exposed a short bracketed session reference, not the desktop's internal session UUID. The UUID attempt correctly stopped without sending; an independently verified exact reference succeeded with the full restricted flags. Record that reference's owning host and current session binding, and revalidate on relink. A title alone is not a substitute, and a reference is not guaranteed portable across hosts or future sessions.
 
 If every runtime is closed, no timer runs. Short CLI calls do not leave a notification process behind. Missing native access leaves durable mail pending for an explicit manual check; uncertain dispatch needs reconciliation before reset. No scheduler, background service, screen automation or central relay is installed implicitly.
+
+### Claude sign-in and pending notifications
+
+Desktop and the standalone Claude CLI have separate sign-ins. Listing chats can succeed while the CLI is signed out. IHCP3K checks `claude auth status` before launching a notification helper or opening a saved chat. Account details stay local.
+
+- `claude_login_required` means the CLI needs a Claude account. Run `claude auth login` with the same account as Desktop. An active runtime retries pending notifications after the normal delay. For a saved chat, repeat the original resolve with the same key.
+- `claude_auth_unavailable` means the CLI could not confirm sign-in. Check the registered CLI and its access to the credential store. Neither failure launches a worker or consumes a desktop open attempt.
+- `prior_notification_unconfirmed` means an earlier launch may have delivered. Open that inbox and claim its pending mail. Sign-in alone cannot confirm a previous delivery. An administrator can use `control.reset_wake` with the inspected generation and reason after reconciling that attempt. Never replay a request just to trigger an alert.
 
 ## Unloaded Claude Desktop targets
 

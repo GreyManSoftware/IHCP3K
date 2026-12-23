@@ -102,7 +102,7 @@ test('all-suspended resolution opens one existing desktop identity and verifies 
 
 test('desktop fallback rejects ambiguous, changed, unsupported and uncertain identities without replay',async()=>{
  const saved={native_id:B,desktop_id:`local_${B}`,label:'Game',cwd:req.cwd,file:'/native/account/chat.json'};
- for(const status of ['desktop_open_requires_tty','desktop_open_uncertain','desktop_identity_changed','desktop_launcher_unavailable']){
+ for(const status of ['desktop_open_requires_tty','desktop_open_uncertain','desktop_identity_changed','desktop_launcher_unavailable','claude_login_required','claude_auth_unavailable']){
   const f=fixture([]);let opens=0;
   assert.equal((await resolveTarget(null,req,{...f.options,desktop:()=>[saved],wait:async()=>{},openDesktop:async()=>{opens++;return {status};}})).status,status);assert.equal(opens,1);
  }
@@ -226,10 +226,16 @@ test('native desktop opener uses only registered executable, exact resume args a
  const d={sessionId:`local_${A}`,cliSessionId:B,title:'Game',cwd:project,isArchived:false,envScopeId:'builtin_local'};writeFileSync(file,JSON.stringify(d));
  const db=new DatabaseSync(database);db.exec('CREATE TABLE harnesses(id TEXT,active INTEGER,config_json TEXT)');
  const executable=join(dir,process.platform==='win32'?'claude.exe':'claude');db.prepare('INSERT INTO harnesses VALUES(?,1,?)').run('claude',JSON.stringify({type:'claude',executable,cwd:dir}));db.close();writeFileSync(runtimeFile,JSON.stringify({database}));
- const calls=[],run=(exe,args,opts)=>{calls.push({exe,args,opts});return {status:0,stdout:'[]'};};
+ let loggedIn=false;
+ const calls=[],run=(exe,args,opts)=>{calls.push({exe,args,opts});
+  if(args[0]==='auth')return {status:loggedIn?0:1,stdout:JSON.stringify({loggedIn,authMethod:loggedIn?'claude.ai':'none'})};
+  return {status:0,stdout:'[]'};};
  const selected=readDesktopSession(file),h={harness:'claude'};
  assert.equal((await desktopOpener({runtimeFile,journalDir,tty:false,run})(h,selected,req)).status,'desktop_open_requires_tty');assert.equal(calls.length,0);
- const open=desktopOpener({runtimeFile,journalDir,tty:true,run});assert.equal((await open(h,selected,req)).status,'desktop_opened');
+ const open=desktopOpener({runtimeFile,journalDir,tty:true,run});
+ assert.equal((await open(h,selected,req)).status,'claude_login_required');
+ assert.deepEqual(calls.map(c=>c.args),[['agents','--json'],['auth','status']]);
+ loggedIn=true;assert.equal((await open(h,selected,req)).status,'desktop_opened');
  assert.deepEqual(calls.at(-1).args,['--desktop','--resume',B]);assert.equal(calls.at(-1).exe,executable);assert.equal(calls.at(-1).opts.stdio,'inherit');assert.equal(calls.at(-1).opts.cwd,project);
  assert.equal((await open(h,selected,req)).status,'desktop_open_uncertain');assert.equal(calls.filter(c=>c.args[0]==='--desktop').length,1);
  writeFileSync(file,JSON.stringify({...d,isArchived:true}));assert.equal((await open(h,selected,{...req,idempotency_key:'other'})).status,'desktop_identity_changed');

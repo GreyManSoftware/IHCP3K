@@ -74,15 +74,16 @@ test('notification reservations coalesce and respect attendance and endpoint rev
  assert.ok(discovered.entries[0].presence.waiter_last_seen);
  // A proven pre-launch failure can retry after the transport recovers. An
  // ambiguous result must remain fenced, even after the same backoff interval.
- let now=Date.now(),outcome={status:'not_dispatched',definitely_not_started:true};s.now=()=>now;
+ let now=Date.now(),outcome={status:'not_dispatched',reason:'claude_login_required',definitely_not_started:true};s.now=()=>now;
  const recovery=new Notifications(s,{a:{endpoint_revision:1}},async()=>{sends++;return outcome;},()=>({status:'ready'}));
  s.send(p,{recipient:'a',body:'recovery',idempotency_key:'recovery'});
- assert.equal((await recovery.dispatch('a')).status,'not_dispatched');
+ const blocked=await recovery.dispatch('a');
+ assert.equal(blocked.status,'not_dispatched');assert.equal(blocked.reason,'claude_login_required');
  assert.equal((await recovery.dispatch('a')).status,'retry_deferred');
  const attempts=sends;now+=s.wakeGapMs;
  outcome={status:'uncertain'};
  assert.equal((await recovery.dispatch('a')).status,'uncertain');assert.equal(sends,attempts+1);
  now+=s.wakeGapMs*2;outcome={status:'queued'};
- assert.equal((await recovery.dispatch('a')).status,'uncertain');assert.equal(sends,attempts+1);assert.ok(s.pending('a'));
+ assert.deepEqual(await recovery.dispatch('a'),{status:'uncertain',reason:'prior_notification_unconfirmed'});assert.equal(sends,attempts+1);assert.ok(s.pending('a'));
  await Promise.all([notification.stop(),other.stop(),recovery.stop()]);
 });

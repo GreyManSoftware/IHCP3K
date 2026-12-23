@@ -15,6 +15,7 @@ const base = {enabled:true, executable:'E:/synthetic/native.exe', cwd:'E:/synthe
   constraint_reviewed:true}; // Synthetic operator attestation, never live config.
 const queue = {...base, type:'codex-queue', native_session_id:ID};
 const claude = {...base, type:'claude-message', verified:true, target:{stable_id:ID, native_hint:'test-host'}};
+const signedIn=JSON.stringify({loggedIn:true,authMethod:'claude.ai',email:'sensitive'});
 const codexJson = (id=ID) => `${JSON.stringify({type:'thread.started', thread_id:id})}\n${JSON.stringify({type:'turn.completed', usage:{}})}\n`;
 const claudeJson = (extra={}) => JSON.stringify({type:'result', subtype:'success', is_error:false, session_id:ID, result:'done', ...extra});
 
@@ -187,8 +188,24 @@ test('Claude notification requires verified stable binding and separates worker 
     const result = await notifyNative(config, {recipient:'test-inbox', spawnProcess:() => assert.fail('must not spawn')});
     assert.equal(result.status, 'unsupported');
   }
+  for(const [code,stdout,reason] of [
+    [1,'{"loggedIn":false,"authMethod":"none"}','claude_login_required'],
+    [0,'{"loggedIn":true,"authMethod":"api_key"}','claude_login_required'],
+    [0,'sensitive','claude_auth_unavailable'],[1,signedIn,'claude_auth_unavailable']
+  ]){
+    const probe=fake({code,stdout,stderr:'sensitive'});
+    const result=await notifyNative(claude,{recipient:'test-inbox',spawnProcess:probe.spawnProcess});
+    assert.deepEqual(result,{status:'not_dispatched',reason,definitely_not_started:true});
+    assert.deepEqual(probe.calls.map(c=>c.args),[['auth','status']]);
+    assert.equal(probe.calls[0].input,'');
+  }
+  const auth=fake({stdout:signedIn});
   const {spawnProcess, calls} = fake({stdout:claudeJson({result:`Sent to target ${OTHER}: completed`})});
-  const result = await notifyNative(claude, {recipient:'test-inbox', spawnProcess});
+  const options={recipient:'test-inbox',spawnProcess:(exe,args,opts)=>(args[0]==='auth'?auth.spawnProcess:spawnProcess)(exe,args,opts)};
+  assert.equal((await notifyNative(claude,{...options,current:()=>false})).status,'superseded');
+  assert.equal(calls.length,0);
+  const result = await notifyNative(claude, options);
+  assert.equal(calls.length,1);assert.ok(!JSON.stringify(result).includes('sensitive'));
   assert.equal(result.status, 'uncertain'); assert.equal(result.target_receipt, null);
   assert.equal(result.worker_result.status, 'completed');
   assert.equal(result.worker_result.native_session_id, ID);
@@ -208,9 +225,14 @@ test('Claude notification resolves a unique native UUID registration and refuses
   assert.equal(claudeSessionBinding(ID,dir),null);
   assert.equal((await notifyNative(config,{recipient:'test-inbox',spawnProcess:()=>assert.fail('missing binding must not spawn')})).reason,'native_session_binding_unavailable');
   writeFileSync(file,JSON.stringify(entry));assert.equal(claudeSessionBinding(ID,dir),file);
-  const {spawnProcess,calls}=fake({stdout:claudeJson()});await notifyNative(config,{recipient:'test-inbox',spawnProcess});
+  const auth=fake({stdout:signedIn});
+  const {spawnProcess,calls}=fake({stdout:claudeJson()});
+  await notifyNative(config,{recipient:'test-inbox',spawnProcess:(exe,args,opts)=>(args[0]==='auth'?auth.spawnProcess:spawnProcess)(exe,args,opts)});
   assert.ok(calls[0].input.includes(JSON.stringify(file)));assert.match(calls[0].input,/Re-read binding_file/);
-  writeFileSync(join(dir,'124.json'),JSON.stringify({...entry,pid:124}));assert.equal(claudeSessionBinding(ID,dir),null);
+  const race=fake({stdout:signedIn,onSpawn:()=>writeFileSync(join(dir,'124.json'),JSON.stringify({...entry,pid:124}))});
+  const changed=await notifyNative(config,{recipient:'test-inbox',spawnProcess:race.spawnProcess});
+  assert.equal(changed.reason,'native_session_binding_unavailable');assert.equal(race.calls.length,1);
+  assert.equal(claudeSessionBinding(ID,dir),null);
   writeFileSync(join(dir,'124.json'),JSON.stringify({...entry,pid:124,sessionId:OTHER}));assert.equal(claudeSessionBinding(ID,dir),file);
   writeFileSync(file,JSON.stringify({...entry,pid:999}));assert.equal(claudeSessionBinding(ID,dir),null);
 });

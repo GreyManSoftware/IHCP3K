@@ -5,7 +5,7 @@ description: Set up, update, register, unregister or inspect IHCP3K; discover co
 
 # Harness interop
 
-Use IHCP3K **1.5.9**, local MCP tools and the shared private SQLite runtime chosen by the user. A harness is an agent application/account installation. Register the harness once; do not enrol each session. Read [agent setup](../../AGENT_SETUP.md) before installation and [usage](../../docs/usage.md) for invocation examples.
+Use IHCP3K **1.5.10**, local MCP tools and the shared private SQLite runtime chosen by the user. A harness is an agent application/account installation. Register the harness once; do not enrol each session. Read [agent setup](../../AGENT_SETUP.md) before installation and [usage](../../docs/usage.md) for invocation examples.
 
 ## Choose the communication route
 
@@ -108,6 +108,8 @@ Only the target chat can own this background task. An external process, a replac
 
 Codex can receive an `ihcp3k_inbox_status` tool output or a queued `[IHCP3K] New message.` prompt. Handle either quietly by checking this chat's inbox once. Active `session.wait` and `session.exchange` calls receive claims directly. Prefer exchange while waiting for a reply. Handle unrelated mail too. Complete handled messages and use correlated decision replies for blockers. Releasing unstarted work keeps it claimable and schedules a later reminder. Avoid releasing and reclaiming the same item in a loop. A submitted tool output or queue receipt never proves the message was handled.
 
+
+If a notification or chat open reports `claude_login_required`, tell the user to sign in to the standalone CLI with `claude auth login` using their Desktop account. For `claude_auth_unavailable`, check that CLI's sign-in status without reporting account details. Keep the original request and key. Pending mail remains eligible after a pre-launch failure. For `prior_notification_unconfirmed`, prefer an inbox claim by the recipient. Never resend or automatically reset an uncertain attempt.
 
 ### A named Claude chat is not in discovery
 

@@ -254,7 +254,8 @@ export class HarnessRegistry{
   if(c.type==='codex')return {...common,type:'codex-queue',native_session_id:row.native_id,resume:false,quiet:template.quiet!==false,harness_revision:row.harness_revision};
   // Discovery provides an exact native ID, not a title. A version-specific Claude route
   // must support that ID; a failed match stays pending rather than selecting another chat.
-  return {...common,type:'claude-message',target:{stable_id:row.native_id},permissions:'read-only'};
+  return {...common,type:'claude-message',target:{stable_id:row.native_id},permissions:'read-only',
+    native_session_id:row.native_id,harness_revision:row.harness_revision};
  }
  notificationRecipients(){return this.db.prepare('SELECT s.endpoint FROM harness_sessions s JOIN harnesses h ON h.id=s.harness JOIN endpoints e ON e.id=s.endpoint JOIN messages m ON m.recipient=s.endpoint WHERE h.active=1 AND e.active=1 AND m.state=? GROUP BY s.endpoint LIMIT 100').all('pending').map(r=>r.endpoint);}
  unregister(p){

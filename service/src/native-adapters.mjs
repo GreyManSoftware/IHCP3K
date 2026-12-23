@@ -5,6 +5,7 @@ import {readdirSync,lstatSync,readFileSync} from 'node:fs';
 import {buildCopilotAhpNotification, notifyCopilotAhp} from './copilot-ahp.mjs';
 import {codexWorkerPolicy,restrictedCodexArgs} from './codex-worker-policy.mjs';
 import {tryCodexInbox} from './codex-inbox.mjs';
+import {claudeAuthFailure} from './claude-auth.mjs';
 
 /**
  * Trust boundary: executable/config authority is local operator configuration or
@@ -303,6 +304,19 @@ export async function notifyNative(config, {recipient, signal, spawnProcess, cre
   }
   const command = buildNativeCommand(config, 'notify', {recipient});
   if (command.status !== 'ready') return {...command, definitely_not_started:true, exited:false, output:'', stderr:'', truncated:false};
+  if(config.type==='claude-message'){
+    const start=performance.now();
+    const auth=await execute({...command,args:['auth','status'],stdin:'',
+      timeout_ms:Math.min(5000,command.timeout_ms),max_output_bytes:65536},{signal,spawnProcess});
+    // This subprocess cannot notify anyone. A failed probe is safe to retry.
+    if(signal?.aborted||!current())return {status:'superseded'};
+    command.timeout_ms-=Math.ceil(performance.now()-start);
+    const reason=!auth.exited||auth.reason||auth.termination_signal||auth.truncated||command.timeout_ms<=0
+      ?'claude_auth_unavailable':claudeAuthFailure(auth.exit_code,auth.output);
+    if(reason)return {status:'not_dispatched',reason,definitely_not_started:true};
+    if(config.binding_mode==='session-file'&&claudeSessionBinding(config.target.stable_id,config.sessions_directory)!==config.target.binding_file)
+      return {status:'not_dispatched',reason:'native_session_binding_unavailable',definitely_not_started:true};
+  }
   if(config.type==='codex-queue'&&config.quiet===true){
     const start=performance.now();
     const quiet=await tryCodexInbox(command,config.native_session_id,{signal,spawnProcess,current});

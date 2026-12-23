@@ -1,4 +1,5 @@
 import {resolveExecutable} from '../service/src/trusted-executable.mjs';
+import {claudeAuthFailure} from '../service/src/claude-auth.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {homedir} from 'node:os';
@@ -167,6 +168,11 @@ export function desktopOpener({runtimeFile,journalDir,tty=!!process.stdin.isTTY&
   const key=createHash('sha256').update(JSON.stringify([input.session_id,harness.harness,input.idempotency_key])).digest('hex');
   const file=path.join(journalDir,key+'.json');
   if(fs.existsSync(file))return {status:'desktop_open_uncertain'};
+  if(JSON.stringify(readTarget())!==JSON.stringify(target))return {status:'desktop_identity_changed'};
+  // No launch has been attempted. Leave the same key usable after sign-in.
+  const auth=run(config.executable,['auth','status'],{cwd:config.cwd,env,encoding:'utf8',windowsHide:true,timeout:5000,maxBuffer:65536});
+  const failure=auth.error||auth.signal?'claude_auth_unavailable':claudeAuthFailure(auth.status,auth.stdout);
+  if(failure)return {status:failure};
   if(fs.readdirSync(journalDir).length>=1000)throw Error('WAKE_JOURNAL_CAPACITY');
   if(JSON.stringify(readTarget())!==JSON.stringify(target))return {status:'desktop_identity_changed'};
   let fd;try{fd=fs.openSync(file,'wx',0o600);fs.writeFileSync(fd,JSON.stringify({native_id:target.native_id,desktop_id:target.desktop_id,attempted_at:now(),state:'attempted'}));fs.fsyncSync(fd);}catch(e){if(e.code==='EEXIST')return {status:'desktop_open_uncertain'};throw e;}finally{if(fd!==undefined)fs.closeSync(fd);}

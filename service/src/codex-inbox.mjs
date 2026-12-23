@@ -90,7 +90,7 @@ export async function tryCodexInbox(command,threadId,{signal,spawnProcess=spawn,
       socket.on('error',stop);
       socket.on('close',stop);
       socket.on('message',receive);
-      socket.once('open',()=>{if(!done)send({id,method:'initialize',params:{clientInfo:{name:'ihcp3k_notify',version:'1.5.9'}}});});
+      socket.once('open',()=>{if(!done)send({id,method:'initialize',params:{clientInfo:{name:'ihcp3k_notify',version:'1.5.10'}}});});
     }catch{stop();}
   });
 }
