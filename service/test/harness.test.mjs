@@ -8,6 +8,7 @@ import {SharedStore} from '../src/shared-store.mjs';
 import {sessionAddress} from '../src/harness-registry.mjs';
 import {NativeCatalogue} from '../src/native-catalogue.mjs';
 import {WorkerManager} from '../src/worker-manager.mjs';
+import {Notifications} from '../src/notifications.mjs';
 const admin={id:'admin',permissions:['registry']};
 const profile={label:'Synthetic',source:'test',observed_at:new Date().toISOString(),fresh_for_s:600,models:[],usage:[],wake:{type:'manual',lifetime:'test',closed_app:'unknown',human_fallback:'check'}};
 const row=id=>({native_id:id,label:id,cwd:'/synthetic',state:'idle'});
@@ -48,6 +49,25 @@ test('harness-only remote work needs no target session; correlation, scope and d
  r.unregister(b);
  await assert.rejects(r.invoke(a,'remote_prompt',args),/HARNESS_NOT_REGISTERED_OR_PERMITTED/);
  assert.equal(calls,2);
+});
+
+test('a signed-out Claude CLI shows in health, is rechecked slowly, and recovers blocked inboxes after sign-in',async t=>{
+ const {store,r,a,b}=fixture(t);await r.discover(a);let now=Date.now();store.now=()=>now;
+ const config=JSON.parse(store.db.prepare("SELECT config_json FROM harnesses WHERE id='beta'").get().config_json);
+ store.db.prepare("UPDATE harnesses SET config_json=? WHERE id='beta'").run(JSON.stringify({...config,type:'claude',notification:{enabled:true,type:'claude-message',verified:true,model:'test'}}));
+ let calls=0,outcome={status:'uncertain'};
+ const n=new Notifications(store,{},async()=>{calls++;return outcome;},()=>({status:'ready'}));t.after(()=>n.stop());
+ const tick=async()=>{await n.tick();await Promise.all([...n.active.values()].map(x=>x.task));};
+ const recipient=sessionAddress('beta','b1'),beta=()=>r.health(b).harnesses.find(h=>h.harness==='beta').notifications;
+ const send=key=>r.invoke(a,'send',{session_id:'a1',recipient,body:'mail',idempotency_key:key});
+ await send('one');await tick();await tick();assert.equal(calls,1);
+ assert.deepEqual(beta(),{inboxes_waiting:1,wakes_unconfirmed:1,error:null,observed_at:null});
+ now+=store.wakeGapMs;await r.discover(a);await send('two');outcome={status:'not_dispatched',reason:'claude_login_required',definitely_not_started:true};
+ await tick();assert.equal(calls,2);
+ assert.equal(beta().error,'claude_login_required');assert.equal(beta().wakes_unconfirmed,0);assert.equal(r.health(b).healthy,false);
+ now+=store.wakeGapMs;await tick();assert.equal(calls,2); // The timer does not start a CLI check every 30 seconds.
+ assert.equal((await n.dispatch(recipient)).reason,'claude_login_required');assert.equal(calls,3); // A send does check.
+ now+=300000;outcome={status:'uncertain'};await tick();assert.equal(calls,4);assert.equal(beta().error,null);
 });
 
 test('quiet listener owns a renewable lease, never claims, and restores notification fallback',async t=>{

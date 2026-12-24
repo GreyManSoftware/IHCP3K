@@ -76,13 +76,28 @@ export class HarnessRegistry{
    return {harness,revision:old.revision+1,configured:true,reused:false};
   });
  }
+ notificationFailure(harness){
+  const row=this.db.prepare('SELECT value FROM metadata WHERE key=?').get('notification_failure:'+harness);
+  return row?JSON.parse(row.value):null;
+ }
+ recordNotificationFailure(harness,reason){
+  const key='notification_failure:'+harness;
+  if(reason)this.db.prepare('INSERT OR REPLACE INTO metadata VALUES(?,?)').run(key,JSON.stringify({reason,observed_at:new Date(this.store.now()).toISOString()}));
+  else this.db.prepare('DELETE FROM metadata WHERE key=?').run(key);
+ }
+ // Discovery can succeed while wakes fail, so waiting mail is reported separately.
+ notificationHealth(harness){
+  const waiting=this.db.prepare("SELECT count(*) AS inboxes,coalesce(sum(w.state='uncertain'),0) AS unconfirmed FROM harness_sessions s JOIN endpoints e ON e.id=s.endpoint AND e.active=1 LEFT JOIN wake_dispatch w ON w.recipient=s.endpoint WHERE s.harness=? AND EXISTS(SELECT 1 FROM messages m WHERE m.recipient=s.endpoint AND m.state='pending')").get(harness);
+  const failure=this.notificationFailure(harness);
+  return {inboxes_waiting:waiting.inboxes,wakes_unconfirmed:waiting.unconfirmed,error:waiting.inboxes?failure?.reason??null:null,observed_at:waiting.inboxes?failure?.observed_at??null:null};
+ }
  health(p){
   const harnesses=this.permitted(p).map(r=>{
    const config=JSON.parse(r.config_json),profile=this.catalogue.profile(r);let executable_error=null;
    try{if(!existsSync(resolveExecutable(config)))executable_error='EXECUTABLE_NOT_FOUND';}catch(e){executable_error=e.code??'EXECUTABLE_RESOLUTION_FAILED';}
    const age_s=r.last_scan===null?null:Math.max(0,(this.store.now()-r.last_scan)/1000);
-   return {harness:r.id,revision:r.revision,last_scan:r.last_scan===null?null:new Date(r.last_scan).toISOString(),age_s,stale:age_s===null||age_s>30||!!r.last_error,error:r.last_error,executable_error,...(config.type==='codex'?{model_catalogue:this.catalogue.status(r)}:{}),profile_stale:this.store.now()-Date.parse(profile.observed_at)>profile.fresh_for_s*1000};
-  });return {healthy:harnesses.every(h=>!h.error&&!h.executable_error&&!h.stale),harnesses};
+   return {harness:r.id,revision:r.revision,last_scan:r.last_scan===null?null:new Date(r.last_scan).toISOString(),age_s,stale:age_s===null||age_s>30||!!r.last_error,error:r.last_error,executable_error,notifications:this.notificationHealth(r.id),...(config.type==='codex'?{model_catalogue:this.catalogue.status(r)}:{}),profile_stale:this.store.now()-Date.parse(profile.observed_at)>profile.fresh_for_s*1000};
+  });return {healthy:harnesses.every(h=>!h.error&&!h.executable_error&&!h.stale&&!h.notifications.error),harnesses};
  }
  disable(endpoint){
   this.db.prepare('UPDATE endpoints SET active=0,revision=revision+1 WHERE id=? AND active=1').run(endpoint);
@@ -247,10 +262,10 @@ export class HarnessRegistry{
   throw new ServiceError('RECIPIENT_NOT_DISCOVERED_OR_PERMITTED');
  }
  notificationFor(endpoint){
-  const row=this.db.prepare('SELECT h.config_json,h.active AS harness_active,h.revision AS harness_revision,e.active,e.revision,s.native_id FROM harness_sessions s JOIN harnesses h ON h.id=s.harness JOIN endpoints e ON e.id=s.endpoint WHERE s.endpoint=?').get(endpoint);
+  const row=this.db.prepare('SELECT h.id AS harness,h.config_json,h.active AS harness_active,h.revision AS harness_revision,e.active,e.revision,s.native_id FROM harness_sessions s JOIN harnesses h ON h.id=s.harness JOIN endpoints e ON e.id=s.endpoint WHERE s.endpoint=?').get(endpoint);
   if(!row?.active||!row.harness_active)return;
   const c=JSON.parse(row.config_json),template=c.notification;if(!template?.enabled)return;
-  const common={...template,enabled:true,executable:resolveExecutable(c),cwd:c.cwd,endpoint_revision:row.revision,persist:false,timeout_ms:Math.min(template.timeout_ms??30000,30000),max_output_bytes:65536,kill_grace_ms:250};
+  const common={...template,enabled:true,harness:row.harness,executable:resolveExecutable(c),cwd:c.cwd,endpoint_revision:row.revision,persist:false,timeout_ms:Math.min(template.timeout_ms??30000,30000),max_output_bytes:65536,kill_grace_ms:250};
   if(c.type==='codex')return {...common,type:'codex-queue',native_session_id:row.native_id,resume:false,quiet:template.quiet!==false,harness_revision:row.harness_revision};
   // Discovery provides an exact native ID, not a title. A version-specific Claude route
   // must support that ID; a failed match stays pending rather than selecting another chat.

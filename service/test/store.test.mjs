@@ -138,6 +138,18 @@ test('native doorbell reservations coalesce, fence stale results and require unc
   store.resetWake(admin,{recipient:'a',expected_generation:third.generation,reason:'Native queue inspected; no pending doorbell'});
   const retry=store.reserveWake(waiter,{recipient:'a'});assert.equal(retry.reserved,true);
   assert.ok(retry.generation>third.generation);
+  // Opted-in doorbells recover from an unconfirmed launch: three spaced retries, then one per new message.
+  const ring=()=>store.reserveWake(waiter,{recipient:'a',retry_unconfirmed:true});
+  store.recordWake(waiter,{...retry,result:'uncertain'});
+  for(const minutes of [10,40,160]){
+    advance(minutes*60000-1);assert.equal(ring().state,'uncertain');
+    advance(1);assert.equal(store.reserveWake(waiter,{recipient:'a'}).reserved,false);
+    const again=ring();assert.equal(again.reserved,true);store.recordWake(waiter,{...again,result:'uncertain'});
+  }
+  advance(86400000);assert.equal(ring().state,'uncertain');
+  advance(1);store.send(sender,{...msg,idempotency_key:'fourth'});
+  const fresh=ring();assert.equal(fresh.reserved,true);store.recordWake(waiter,{...fresh,result:'uncertain'});
+  assert.equal(ring().state,'uncertain');advance(600000);assert.equal(ring().reserved,true);
 });
 test('capacity, byte size and recipient validation reject without dropping existing work',t=>{
   const {store}=fixture(t,{maxPending:1});store.send(sender,msg);

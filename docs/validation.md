@@ -2,7 +2,7 @@
 
 ## Version 1.5.10 Claude notification recovery
 
-All 174 checks passed in the pinned Docker suite. Fixtures cover a signed-out CLI, unavailable or unexpected account information, a changed chat binding, successful sign-in with the same desktop request key, retry delay and suppression of duplicate alerts after an uncertain launch.
+All 175 checks passed in the pinned Docker suite. Fixtures cover a signed-out CLI, unavailable or unexpected account information, a changed chat binding, successful sign-in with the same desktop request key, and retry delay. They also cover bounded repeats of an unconfirmed Claude alert, a fresh alert for newer mail, unchanged suppression for other adapters, the five-minute sign-in recheck, and health reporting waiting mail and the sign-in error while discovery works.
 
 On Windows, all 16 target-resolution checks passed. A dry run against the registered Claude CLI while signed out returned `claude_login_required`. It ran only `auth status`. This check did not exercise authenticated delivery or prove that a recipient read a message.
 

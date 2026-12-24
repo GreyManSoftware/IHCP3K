@@ -82,15 +82,15 @@ For current Claude harness registration, set `binding_mode:"session-file"`. The 
 
 Use an identifier the installed native listing actually exposes. In the Windows rehearsal, `ListAgents` exposed a short bracketed session reference, not the desktop's internal session UUID. The UUID attempt correctly stopped without sending; an independently verified exact reference succeeded with the full restricted flags. Record that reference's owning host and current session binding, and revalidate on relink. A title alone is not a substitute, and a reference is not guaranteed portable across hosts or future sessions.
 
-If every runtime is closed, no timer runs. Short CLI calls do not leave a notification process behind. Missing native access leaves durable mail pending for an explicit manual check; uncertain dispatch needs reconciliation before reset. No scheduler, background service, screen automation or central relay is installed implicitly.
+If every runtime is closed, no timer runs. Short CLI calls do not leave a notification process behind. Missing native access leaves durable mail pending for an explicit manual check; an uncertain Claude doorbell is repeated within limits, and other uncertain dispatch needs reconciliation before reset. No scheduler, background service, screen automation or central relay is installed implicitly.
 
 ### Claude sign-in and pending notifications
 
 Desktop and the standalone Claude CLI have separate sign-ins. Listing chats can succeed while the CLI is signed out. IHCP3K checks `claude auth status` before launching a notification helper or opening a saved chat. Account details stay local.
 
-- `claude_login_required` means the CLI needs a Claude account. Run `claude auth login` with the same account as Desktop. An active runtime retries pending notifications after the normal delay. For a saved chat, repeat the original resolve with the same key.
+- `claude_login_required` means the CLI needs a Claude account. Run `claude auth login` with the same account as Desktop. An active runtime rechecks sign-in at most every five minutes while mail waits; a new send checks at once. For a saved chat, repeat the original resolve with the same key.
 - `claude_auth_unavailable` means the CLI could not confirm sign-in. Check the registered CLI and its access to the credential store. Neither failure launches a worker or consumes a desktop open attempt.
-- `prior_notification_unconfirmed` means an earlier launch may have delivered. Open that inbox and claim its pending mail. Sign-in alone cannot confirm a previous delivery. An administrator can use `control.reset_wake` with the inspected generation and reason after reconciling that attempt. Never replay a request just to trigger an alert.
+- `prior_notification_unconfirmed` means an earlier launch may have delivered. Open that inbox and claim its pending mail. For Claude the alert is repeated for newer mail, or after 10, 40 and 160 minutes while mail stays unread, so one lost alert does not block the inbox. An administrator can use `control.reset_wake` with the inspected generation and reason after reconciling that attempt. Never replay a request just to trigger an alert.
 
 ## Unloaded Claude Desktop targets
 

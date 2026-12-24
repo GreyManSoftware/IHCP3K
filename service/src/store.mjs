@@ -315,17 +315,25 @@ export class Store extends EventEmitter {
     const last=this.db.prepare('SELECT value FROM metadata WHERE key=?').get('last_notification:'+recipient);
     return Math.max(last?Number(last.value)+this.wakeGapMs:0,this.attendance(recipient)?.deadline??0);
   }
-  reserveWake(principal,{recipient}) {
+  // A doorbell carries no work, so repeating an unconfirmed one is safe within limits.
+  // New mail earns a fresh attempt; unread mail gets three more (10, 40, 160 minutes).
+  unconfirmedRetry(recipient,row) {
+    const age=this.now()-row.updated_at,retries=Number(/^unconfirmed:(\d)$/.exec(row.detail??'')?.[1]??0);
+    if(age>=this.wakeGapMs&&this.db.prepare("SELECT 1 FROM messages WHERE recipient=? AND state='pending' AND created_at>? LIMIT 1").get(recipient,row.updated_at))return 'unconfirmed:0';
+    return retries<3&&age>=600000*4**retries?'unconfirmed:'+(retries+1):null;
+  }
+  reserveWake(principal,{recipient,retry_unconfirmed=false}) {
     this.scope(principal,'wake',recipient);
     return this.transaction(()=>{
       requireThat(!this.paused(recipient),'PAUSED');
       if(this.attendance(recipient))return {recipient,reserved:false,state:'receiver_attending'};
       const row=this.db.prepare('SELECT * FROM wake_dispatch WHERE recipient=?').get(recipient);
-      if(!this.pending(recipient) || row && row.state!=='idle')return {recipient,reserved:false,state:row?.state??'idle'};
+      const retry=retry_unconfirmed&&row?.state==='uncertain'?this.unconfirmedRetry(recipient,row):null;
+      if(!this.pending(recipient) || row && row.state!=='idle' && !retry)return {recipient,reserved:false,state:row?.state??'idle'};
       if(!this.db.prepare("SELECT 1 FROM messages WHERE recipient=? AND state='pending' AND (deadline IS NULL OR deadline<=?) LIMIT 1").get(recipient,this.now()))return {recipient,reserved:false,state:'reminder_deferred'};
       if(row?.detail==='not_dispatched'&&this.now()-row.updated_at<this.wakeGapMs)return {recipient,reserved:false,state:'retry_deferred'};
       const token=randomUUID(),generation=(row?.generation??0)+1,now=this.now();
-      this.db.prepare("INSERT INTO wake_dispatch VALUES(?,?,'reserved',?,?,?,NULL) ON CONFLICT(recipient) DO UPDATE SET generation=excluded.generation,state=excluded.state,token_hash=excluded.token_hash,deadline=excluded.deadline,updated_at=excluded.updated_at,detail=NULL").run(recipient,generation,hash(token),now+60000,now);
+      this.db.prepare("INSERT INTO wake_dispatch VALUES(?,?,'reserved',?,?,?,?) ON CONFLICT(recipient) DO UPDATE SET generation=excluded.generation,state=excluded.state,token_hash=excluded.token_hash,deadline=excluded.deadline,updated_at=excluded.updated_at,detail=excluded.detail").run(recipient,generation,hash(token),now+60000,now,retry);
       return {recipient,reserved:true,generation,dispatch_token:token};
     });
   }
@@ -338,7 +346,7 @@ export class Store extends EventEmitter {
       if(row.state===result||row.state==='idle'&&row.detail===result)return {recipient,state:result,duplicate:true};
       requireThat(row.state==='reserved' && row.deadline>this.now(),'STALE_WAKE');
       const retry=result==='not_dispatched'||result==='superseded';
-      this.db.prepare('UPDATE wake_dispatch SET state=?,deadline=NULL,updated_at=?,detail=? WHERE recipient=?').run(retry?'idle':result,this.now(),retry?result:null,recipient);
+      this.db.prepare('UPDATE wake_dispatch SET state=?,deadline=NULL,updated_at=?,detail=? WHERE recipient=?').run(retry?'idle':result,this.now(),retry?result:result==='uncertain'?row.detail:null,recipient);
       return {recipient,state:result};
     });
   }

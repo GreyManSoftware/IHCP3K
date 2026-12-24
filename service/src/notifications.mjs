@@ -1,13 +1,16 @@
 import {notifyNative,buildNativeCommand} from './native-adapters.mjs';
 
+const AUTH_FAILURES=['claude_login_required','claude_auth_unavailable'];
+const AUTH_RECHECK_MS=300000;
+
 // No model polling. A live runtime observes only explicitly configured inboxes.
 export class Notifications {
  constructor(store,configs={},notify=notifyNative,preflight=buildNativeCommand){this.store=store;this.configs=configs;this.notify=notify;this.preflight=preflight;this.active=new Map();this.stopping=false;}
  async tick(){
    if(this.stopping)return;
-   for(const recipient of [...new Set([...Object.keys(this.configs),...(this.store.harnesses?.notificationRecipients()??[])])].slice(0,100))this.start(recipient);
+   for(const recipient of [...new Set([...Object.keys(this.configs),...(this.store.harnesses?.notificationRecipients()??[])])].slice(0,100))this.start(recipient,{background:true});
  }
- start(recipient){
+ start(recipient,{background=false}={}){
      let config;try{config=this.store.harnesses?.notificationFor(recipient)??this.configs[recipient];}catch(e){return {status:'unavailable',reason:e.code??'EXECUTABLE_RESOLUTION_FAILED'};}
      if(this.stopping||!config)return {status:'unconfigured'};
      if(this.active.has(recipient))return this.active.get(recipient);
@@ -17,8 +20,11 @@ export class Notifications {
      if((config.timeout_ms??30000)>30000)return {status:'unsupported',reason:'notification_timeout_limit'};
      const preflight=this.preflight(config,'notify',{recipient});
      if(preflight.status!=='ready')return {status:'unsupported',reason:preflight.reason};
+     // The timer waits between sign-in checks; an explicit send always checks again.
+     const failure=background&&config.harness?this.store.harnesses.notificationFailure(config.harness):null;
+     if(failure&&this.store.now()-Date.parse(failure.observed_at)<AUTH_RECHECK_MS)return {status:'not_dispatched',reason:failure.reason};
      const p={id:'runtime-wake',permissions:['wake'],scopes:{wake:[recipient]}};
-     let reservation;try{reservation=this.store.reserveWake(p,{recipient});}catch{return {status:'unavailable'};}
+     let reservation;try{reservation=this.store.reserveWake(p,{recipient,retry_unconfirmed:config.type==='claude-message'});}catch{return {status:'unavailable'};}
      if(!reservation.reserved)return {status:reservation.state,
        ...(reservation.state==='uncertain'?{reason:'prior_notification_unconfirmed'}:{})};
      const abort=new AbortController();
@@ -32,7 +38,10 @@ export class Notifications {
      const task=Promise.resolve().then(()=>this.notify(config,{recipient,signal:abort.signal,current})).catch(()=>({status:'uncertain'})).then(result=>{
        const state=result.status==='superseded'?'superseded':['queued','submitted'].includes(result.status)?'queued':result.definitely_not_started===true?'not_dispatched':'uncertain';
        try{this.store.recordWake(p,{recipient,...reservation,result:state});}catch{/* A claim/relink may already have fenced this result. */}
-       const reason=['claude_login_required','claude_auth_unavailable','native_session_binding_unavailable'].includes(result.reason)?result.reason:null;
+       const reason=[...AUTH_FAILURES,'native_session_binding_unavailable'].includes(result.reason)?result.reason:null;
+       // Only a launch proves sign-in works again; a missing chat or superseded attempt says nothing about it.
+       if(config.harness&&(AUTH_FAILURES.includes(reason)||['queued','submitted','uncertain'].includes(result.status)))
+         try{this.store.harnesses.recordNotificationFailure(config.harness,AUTH_FAILURES.includes(reason)?reason:null);}catch{/* Reporting must not change the dispatch result. */}
        return {status:result.status,...(reason?{reason}:{}),...(result.route?{route:result.route}:{}),receipt:'native dispatch only; target consumption requires a claim'};
      }).finally(()=>this.active.delete(recipient));
      const active={abort,task};this.active.set(recipient,active);return active;
