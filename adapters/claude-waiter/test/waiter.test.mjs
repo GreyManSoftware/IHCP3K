@@ -32,12 +32,13 @@ test('exits 0 at once when work is already pending', async () => {
 
 test('keeps waiting through timeouts, exits 0 when work arrives', async () => {
   const m = await startMock();
+  // Work arrives during the second wait, however slowly the waiter starts.
+  const arrive = setInterval(() => { if (m.state.calls >= 2) m.state.pending = 1; }, 10);
   try {
-    setTimeout(() => (m.state.pending = 1), 1500);
     const r = await runWaiter(base(m, ['--wait-ms', '300']));
     assert.equal(r.code, 0); assert.equal(r.json.status, 'pending');
     assert.ok(m.state.calls >= 2, `expected more than one bounded wait, got ${m.state.calls}`);
-  } finally { await m.close(); }
+  } finally { clearInterval(arrive); await m.close(); }
 });
 
 test('never wakes a paused recipient (runs out its max-run instead)', async () => {
