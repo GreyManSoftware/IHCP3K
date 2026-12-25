@@ -1,5 +1,9 @@
 # Validation
 
+## Version 1.5.11 packaged helper lookup
+
+On a busy Windows PC, 14 open connections started 59 Codex package lookups in 35 seconds, up to 13 at once, because each connection looked up the package for mail that had already been announced. Single lookups then took 9 to over 20 seconds against a 5-second limit, so health and wakes failed with `EXECUTABLE_PACKAGE_QUERY_FAILED`. Fixtures now cover a single lookup per due wake across several runtimes, no lookup for announced mail, deferral after a failed lookup, reuse of the last verified executable after a slow query, and refusal when its file or package is gone. The database schema and writer version remain 6.
+
 ## Version 1.5.10 Claude notification recovery
 
 All 175 checks passed in the pinned Docker suite. Fixtures cover a signed-out CLI, unavailable or unexpected account information, a changed chat binding, successful sign-in with the same desktop request key, and retry delay. They also cover bounded repeats of an unconfirmed Claude alert, a fresh alert for newer mail, unchanged suppression for other adapters, the five-minute sign-in recheck, and health reporting waiting mail and the sign-in error while discovery works.

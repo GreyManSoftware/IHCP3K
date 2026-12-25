@@ -123,6 +123,20 @@ test('quiet waits release attendance after cancellation, pause, invalid requests
   if(action==='pause')store.db.prepare('DELETE FROM pauses WHERE recipient=?').run(recipient);
  }
 });
+test('only the runtime holding a due wake looks up the helper, and a failed lookup retries later',async t=>{
+ const {store,r,a}=fixture(t);await r.discover(a);let now=Date.now();store.now=()=>now;
+ let lookups=0,fail=true,used=[];
+ const lookup=()=>{lookups++;if(fail)throw Object.assign(Error('slow'),{code:'EXECUTABLE_PACKAGE_QUERY_FAILED'});return '/resolved/codex';};
+ const runtimes=[1,2,3].map(()=>new Notifications(store,{},async c=>{used.push(c.executable);return {status:'queued'};},()=>({status:'ready'}),lookup));
+ t.after(()=>Promise.all(runtimes.map(n=>n.stop())));
+ const tick=async()=>{for(const n of runtimes)await n.tick();await Promise.all(runtimes.flatMap(n=>[...n.active.values()]).map(x=>x.task));};
+ const recipient=sessionAddress('beta','b1');
+ await r.invoke(a,'send',{session_id:'a1',recipient,body:'mail',idempotency_key:'one'});
+ assert.deepEqual([(await runtimes[0].dispatch(recipient)).reason,lookups],['EXECUTABLE_PACKAGE_QUERY_FAILED',1]);
+ await tick();assert.equal(lookups,1);
+ now+=store.wakeGapMs;fail=false;await tick();assert.equal(lookups,2);assert.deepEqual(used,['/resolved/codex']);
+ now+=3600000;await tick();assert.equal(lookups,2); // Mail already announced needs no lookup.
+});
 test('one harness grant discovers existing and later sessions; stable IDs survive refresh and absent sessions are disabled',async t=>{
  const {store,r,inventory,register,a}=fixture(t);
  assert.equal(register('alpha').reused,true);

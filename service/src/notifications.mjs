@@ -1,11 +1,12 @@
 import {notifyNative,buildNativeCommand} from './native-adapters.mjs';
+import {resolveExecutable} from './trusted-executable.mjs';
 
 const AUTH_FAILURES=['claude_login_required','claude_auth_unavailable'];
 const AUTH_RECHECK_MS=300000;
 
 // No model polling. A live runtime observes only explicitly configured inboxes.
 export class Notifications {
- constructor(store,configs={},notify=notifyNative,preflight=buildNativeCommand){this.store=store;this.configs=configs;this.notify=notify;this.preflight=preflight;this.active=new Map();this.stopping=false;}
+ constructor(store,configs={},notify=notifyNative,preflight=buildNativeCommand,resolve=resolveExecutable){this.resolve=resolve;this.store=store;this.configs=configs;this.notify=notify;this.preflight=preflight;this.active=new Map();this.stopping=false;}
  async tick(){
    if(this.stopping)return;
    for(const recipient of [...new Set([...Object.keys(this.configs),...(this.store.harnesses?.notificationRecipients()??[])])].slice(0,100))this.start(recipient,{background:true});
@@ -35,10 +36,17 @@ export class Notifications {
        const owner=config.harness_revision===undefined||this.store.db.prepare('SELECT 1 FROM harness_sessions s JOIN harnesses h ON h.id=s.harness WHERE s.endpoint=? AND h.active=1 AND h.revision=? AND s.native_id=?').get(recipient,config.harness_revision,config.native_session_id);
        return !!(wake&&binding&&owner&&!this.store.paused(recipient)&&!this.store.attendance(recipient)&&this.store.pending(recipient));
      });
-     const task=Promise.resolve().then(()=>this.notify(config,{recipient,signal:abort.signal,current})).catch(()=>({status:'uncertain'})).then(result=>{
+     // Finding a packaged helper starts a process. Only the runtime holding the reservation
+     // does it, so queued mail and other runtimes never repeat the lookup.
+     const send=()=>{
+       let executable;try{executable=this.resolve(config);}catch(e){return {status:'unavailable',reason:e.code??'EXECUTABLE_RESOLUTION_FAILED',definitely_not_started:true};}
+       if(config.executable_resolution&&!current())return {status:'superseded'}; // The lookup can be slow.
+       const {executable_resolution,...rest}=config;return this.notify({...rest,executable},{recipient,signal:abort.signal,current});
+     };
+     const task=Promise.resolve().then(send).catch(()=>({status:'uncertain'})).then(result=>{
        const state=result.status==='superseded'?'superseded':['queued','submitted'].includes(result.status)?'queued':result.definitely_not_started===true?'not_dispatched':'uncertain';
        try{this.store.recordWake(p,{recipient,...reservation,result:state});}catch{/* A claim/relink may already have fenced this result. */}
-       const reason=[...AUTH_FAILURES,'native_session_binding_unavailable'].includes(result.reason)?result.reason:null;
+       const reason=[...AUTH_FAILURES,'native_session_binding_unavailable'].includes(result.reason)||/^EXECUTABLE_[A-Z_]+$/.test(result.reason)?result.reason:null;
        // Only a launch proves sign-in works again; a missing chat or superseded attempt says nothing about it.
        if(config.harness&&(AUTH_FAILURES.includes(reason)||['queued','submitted','uncertain'].includes(result.status)))
          try{this.store.harnesses.recordNotificationFailure(config.harness,AUTH_FAILURES.includes(reason)?reason:null);}catch{/* Reporting must not change the dispatch result. */}

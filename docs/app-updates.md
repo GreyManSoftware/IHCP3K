@@ -1,6 +1,6 @@
 # Native application updates
 
-## App updates and retained inboxes (1.5.10)
+## App updates and retained inboxes (1.5.11)
 
 The operator can update discovery and the public profile without unlinking the harness:
 
@@ -30,7 +30,7 @@ On Windows, an operator may pin an installed package family rather than one vers
 }
 ```
 
-Use actual current-account `Get-AppxPackage` evidence for the family and relative executable. Resolution queries only that exact package family in the current account, requires one healthy package and an existing file inside it, and never falls back to PATH or another publisher. Discovery, notifications and one-off work use the same policy. Missing/ambiguous packages fail closed. Other platforms and non-packaged Claude installations use the operator-selected absolute executable, including a user-managed stable symlink; a changed path can be applied through configure. No cross-platform package resolver or automatic PATH search is claimed.
+Use actual current-account `Get-AppxPackage` evidence for the family and relative executable. Resolution queries only that exact package family in the current account, requires one healthy package and an existing file inside it, and never falls back to PATH or another publisher. Discovery, notifications and one-off work use the same policy. Missing/ambiguous packages fail closed. If the lookup itself fails or times out, as it can on a busy PC, a running connection keeps its last verified executable while that file still exists, and waits 15 seconds before looking again. A notification looks up the package only after reserving a wake that is due, so waiting mail and other open chats do not repeat the lookup. Other platforms and non-packaged Claude installations use the operator-selected absolute executable, including a user-managed stable symlink; a changed path can be applied through configure. No cross-platform package resolver or automatic PATH search is claimed.
 
 Codex model discovery uses the native, read-only `model/list` RPC. On the next explicit IHCP3K discovery or model lookup, the runtime checks the registered executable identity. It refreshes when the executable changes, on the first lookup or after an hour, so server-side model changes also appear. The managed updater makes one best-effort model-only refresh after verifying the new installation. Force refresh can also bring the check forward. A complete scan replaces the catalogue, adding new models and dropping removed ones. Failed or partial scans keep the last complete list, report it as stale and back off briefly. Model reads do not delay normal mail routing.
 

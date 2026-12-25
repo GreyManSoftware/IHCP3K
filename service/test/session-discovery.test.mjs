@@ -45,6 +45,12 @@ test('operator-pinned Windows package survives versioned paths without PATH fall
  for(const rows of [[],[...packages,...packages],[{...packages[0],PackageFamilyName:'Other_publisher'}]])assert.throws(()=>resolveExecutable(cfg,{platform:'win32',queryPackages:()=>rows,exists:()=>true}),/NOT_UNIQUE/);
  assert.throws(()=>resolveExecutable(cfg,{platform:'win32',queryPackages:()=>packages,exists:()=>false}),/FILE_MISSING/);
  assert.throws(()=>resolveExecutable(cfg,{platform:'linux'}),/PLATFORM_UNSUPPORTED/);
+ let at=0,reply=()=>packages,present=true,limit;const cache=new Map(),find=()=>resolveExecutable(cfg,{platform:'win32',cache,now:()=>at,exists:()=>present,queryPackages:({timeout_ms})=>{limit=timeout_ms;queries++;return reply();}});let queries=0;
+ const slow=()=>{throw Object.assign(Error('slow'),{code:'EXECUTABLE_PACKAGE_QUERY_FAILED'});},exe=find();assert.equal(limit,15000);
+ at+=15000;reply=slow;assert.equal(find(),exe);assert.equal(limit,5000);assert.equal(find(),exe);assert.equal(queries,2); // Slow query: last verified path, then back off.
+ present=false;at+=15000;assert.throws(find,/slow/);assert.throws(find,/slow/);assert.equal(queries,3); // Its file is gone.
+ present=true;reply=()=>packages;at+=15000;assert.equal(find(),exe);
+ reply=()=>[];at+=15000;assert.throws(find,/NOT_UNIQUE/);reply=slow;at+=15000;assert.throws(find,/slow/); // Uninstalled: never fall back.
  for(const relative_path of ['../codex.exe','/codex.exe','app/../../codex.exe','app/codex.cmd'])assert.throws(()=>validateDiscovery({...cfg,executable_resolution:{...cfg.executable_resolution,relative_path}}),/INVALID_PACKAGE_EXECUTABLE/);
  assert.equal(resolveExecutable(config),config.executable);
 });

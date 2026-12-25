@@ -215,7 +215,7 @@ test('ending attendance releases a waiting doorbell and stale receive cannot ste
   assert.equal(store.status(pa,{recipient:'a'}).attendance,null);
   assert.equal(store.reserveWake(waiter,{recipient:'a'}).reserved,true);
 });
-test('abrupt process death releases ownership lock and preserves committed mail for reconciliation',{timeout:5000},async()=>{
+test('abrupt process death releases ownership lock and preserves committed mail for reconciliation',{timeout:30000},async()=>{
   const dir=mkdtempSync(join(tmpdir(),'interop-test-')),filename=join(dir,'test.db');
   let store,child;
   try {

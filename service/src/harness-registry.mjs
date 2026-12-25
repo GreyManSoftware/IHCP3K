@@ -265,7 +265,7 @@ export class HarnessRegistry{
   const row=this.db.prepare('SELECT h.id AS harness,h.config_json,h.active AS harness_active,h.revision AS harness_revision,e.active,e.revision,s.native_id FROM harness_sessions s JOIN harnesses h ON h.id=s.harness JOIN endpoints e ON e.id=s.endpoint WHERE s.endpoint=?').get(endpoint);
   if(!row?.active||!row.harness_active)return;
   const c=JSON.parse(row.config_json),template=c.notification;if(!template?.enabled)return;
-  const common={...template,enabled:true,harness:row.harness,executable:resolveExecutable(c),cwd:c.cwd,endpoint_revision:row.revision,persist:false,timeout_ms:Math.min(template.timeout_ms??30000,30000),max_output_bytes:65536,kill_grace_ms:250};
+  const common={...template,enabled:true,harness:row.harness,executable:c.executable,executable_resolution:c.executable_resolution,cwd:c.cwd,endpoint_revision:row.revision,persist:false,timeout_ms:Math.min(template.timeout_ms??30000,30000),max_output_bytes:65536,kill_grace_ms:250};
   if(c.type==='codex')return {...common,type:'codex-queue',native_session_id:row.native_id,resume:false,quiet:template.quiet!==false,harness_revision:row.harness_revision};
   // Discovery provides an exact native ID, not a title. A version-specific Claude route
   // must support that ID; a failed match stays pending rather than selecting another chat.
